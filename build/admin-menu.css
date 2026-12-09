@@ -1,0 +1,21 @@
+/* src/css/admin-menu.css */
+.wp-submenu a[href*="page=dantian-course-cadence-emails"],
+.wp-submenu a[href*="page=dantian-course-cadence-settings"] {
+  position: relative;
+}
+.wp-submenu a[href*="page=dantian-course-cadence-emails"]::before,
+.wp-submenu a[href*="page=dantian-course-cadence-settings"]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  border-block-start: 1px solid #8c8f94;
+  border-block-start: 1px solid color-mix(in srgb, currentcolor 25%, transparent);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .wp-submenu a[href*="page=dantian-course-cadence-emails"]::before,
+  .wp-submenu a[href*="page=dantian-course-cadence-settings"]::before {
+    border-block-start-color: CanvasText;
+  }
+}

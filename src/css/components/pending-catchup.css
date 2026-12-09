@@ -1,0 +1,178 @@
+/**
+ * Pending Catch-up banner + review panel (FR-MODEL-002 / W2b).
+ *
+ * Surfaces students who are behind the content that now applies to them, with a
+ * two-axis (weeks x students) selection grid. Scoped under the admin app; uses
+ * design tokens and logical properties so it mirrors correctly under RTL.
+ */
+
+.dcc-pending {
+	margin-block-end: var(--dcc-spacing-lg);
+}
+
+.dcc-pending-banner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-sm);
+	justify-content: space-between;
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	border: 1px solid var(--dcc-border-warning-soft);
+	border-inline-start: 4px solid var(--dcc-warning);
+	border-radius: var(--dcc-radius-md);
+	background: var(--dcc-warning-bg);
+	color: var(--dcc-warning-text);
+}
+
+.dcc-pending-banner--error {
+	border-color: var(--dcc-border-error-soft);
+	border-inline-start-color: var(--dcc-error);
+	background: var(--dcc-error-bg);
+	color: var(--dcc-error-text);
+}
+
+.dcc-pending-banner--done {
+	border-color: var(--dcc-border-success-soft);
+	border-inline-start-color: var(--dcc-success);
+	background: var(--dcc-success-bg);
+	color: var(--dcc-success-text);
+}
+
+.dcc-pending-banner__text {
+	font-weight: 600;
+}
+
+.dcc-pending-panel {
+	margin-block-start: var(--dcc-spacing-sm);
+	padding: var(--dcc-spacing-md);
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-md);
+	background: var(--dcc-bg-primary);
+}
+
+.dcc-pending-panel__help {
+	margin-block: 0 var(--dcc-spacing-sm);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-pending-table-wrap {
+	overflow-x: auto;
+}
+
+.dcc-pending-table {
+	width: 100%;
+	border-collapse: collapse;
+}
+
+.dcc-pending-table th,
+.dcc-pending-table td {
+	padding: 0.4rem 0.6rem;
+	border: 1px solid var(--dcc-border-light);
+	text-align: start;
+	vertical-align: middle;
+}
+
+.dcc-pending-table thead th {
+	background: var(--dcc-bg-secondary);
+	color: var(--dcc-text-primary);
+	white-space: nowrap;
+}
+
+.dcc-pending-th__label {
+	display: block;
+	font-weight: 600;
+}
+
+.dcc-pending-name {
+	display: block;
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+}
+
+.dcc-pending-cell {
+	text-align: center;
+}
+
+.dcc-pending-cell--na {
+	color: var(--dcc-text-light);
+	text-align: center;
+}
+
+.dcc-pending-linkbtn {
+	padding: 0 var(--dcc-spacing-2xs);
+	border: 0;
+	min-height: 24px; /* WCAG 2.5.8 Target Size Minimum */
+	min-width: 24px;
+	display: inline-flex;
+	align-items: center;
+	margin-inline-end: var(--dcc-spacing-2xs);
+	background: none;
+	color: var(--dcc-primary);
+	font-size: var(--dcc-text-xs);
+	cursor: pointer;
+}
+
+.dcc-pending-linkbtn:hover {
+	color: var(--dcc-primary-hover);
+	text-decoration: underline;
+}
+
+.dcc-pending-linkbtn:focus-visible {
+	outline: 2px solid currentcolor;
+	outline-offset: 2px;
+}
+
+.dcc-pending-panel__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-sm);
+	margin-block-start: var(--dcc-spacing-md);
+}
+
+/* "Dismissed" disclosure (W2c) — waived weeks stay visible and restorable. */
+.dcc-pending-dismissed {
+	margin-block-start: var(--dcc-spacing-md);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-md);
+	background: var(--dcc-bg-secondary);
+}
+
+.dcc-pending-dismissed__summary {
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+	cursor: pointer;
+}
+
+.dcc-pending-dismissed__summary:focus-visible {
+	outline: 2px solid currentcolor;
+	outline-offset: 2px;
+}
+
+.dcc-pending-dismissed__list {
+	margin: var(--dcc-spacing-xs) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dcc-pending-dismissed__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	padding-block: 0.35rem;
+}
+
+.dcc-pending-dismissed__restore {
+	font-size: var(--dcc-text-sm);
+}
+
+@media (forced-colors: active) {
+
+	.dcc-pending-banner,
+	.dcc-pending-panel,
+	.dcc-pending-dismissed {
+		border: 1px solid CanvasText;
+	}
+}

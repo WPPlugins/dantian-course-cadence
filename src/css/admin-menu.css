@@ -1,0 +1,47 @@
+/**
+ * Accessible group dividers for the Course Cadence admin submenu (W4 / FR-UX-002).
+ *
+ * Pure-CSS rules on the Operate/Configure group-leader links — no injected
+ * separator rows, so nothing extra is focusable or announced by screen readers.
+ * Targeted by href so the same rule covers the expanded sidebar AND the
+ * collapsed hover flyout (both render from the same submenu markup). Loaded on
+ * every admin screen because the flyout can appear from any page.
+ *
+ * Group leaders follow the create→operate order (UX-1, ux-review 2026-06-14):
+ * a divider precedes Email Delivery (start of Operate) and Settings (Configure),
+ * so the Build group (Overview · Classes · Timelines & Prompts) reads as one unit.
+ */
+
+/*
+ * The divider is a generated ::before drawn on the link's own top edge (the boundary between
+ * two submenu rows, so it sits equidistant from both labels). No WP core ID is targeted: core's
+ * `#adminmenu .wp-submenu a { margin: 0; padding: 5px 0 }` out-specifies any class rule, so the
+ * link's box is left alone and only the pseudo-element is added. Its colour is derived from the
+ * link's own text colour, so it shows on every admin colour scheme (a fixed white tint was
+ * 1.00:1 on the Light scheme). Empty content and no pointer events: nothing extra is
+ * focusable or announced. The solid colour is the fallback where color-mix() is unsupported
+ * (#8c8f94 is 3.2:1 on #fff and 4.0:1 on the Default #2c3338 submenu).
+ */
+.wp-submenu a[href*="page=dantian-course-cadence-emails"],
+.wp-submenu a[href*="page=dantian-course-cadence-settings"] {
+	position: relative;
+}
+
+.wp-submenu a[href*="page=dantian-course-cadence-emails"]::before,
+.wp-submenu a[href*="page=dantian-course-cadence-settings"]::before {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-start: 0;
+	border-block-start: 1px solid #8c8f94;
+	border-block-start: 1px solid color-mix(in srgb, currentcolor 25%, transparent);
+	pointer-events: none;
+}
+
+@media (forced-colors: active) {
+
+	.wp-submenu a[href*="page=dantian-course-cadence-emails"]::before,
+	.wp-submenu a[href*="page=dantian-course-cadence-settings"]::before {
+		border-block-start-color: CanvasText;
+	}
+}

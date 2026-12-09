@@ -1,0 +1,28 @@
+/* ==========================================================================
+	Screen-reader-only utility
+	One definition for every entry stylesheet (admin, admin-app via admin, frontend).
+	========================================================================== */
+
+/**
+ * Hide content visually but keep it available for assistive technology.
+ *
+ * `clip-path: inset(50%)` is the current technique; the deprecated `clip`
+ * stays as a fallback for engines without clip-path on positioned boxes.
+ *
+ * Use for:
+ * - Extra context for screen readers
+ * - Labels that duplicate visual information
+ * - Skip links (paired with .dcc-sr-only-focusable, see accessibility.css)
+ */
+.dcc-sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}

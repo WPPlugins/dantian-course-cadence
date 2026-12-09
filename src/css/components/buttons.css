@@ -1,0 +1,293 @@
+/* ==========================================================================
+	Button Component Styles
+	Purpose: Unified button system with BEM methodology
+	========================================================================== */
+
+/* Base Button.
+   Per-variant API: a variant sets only the --dcc-btn-* custom properties; the base
+   rule and its :hover / :active states read them, so a state rule never has to
+   re-state (and so overwrite) a variant's colour.
+     --dcc-btn-bg / --dcc-btn-fg                 rest fill and label
+     --dcc-btn-bg-hover / --dcc-btn-fg-hover     hover fill and label
+     --dcc-btn-bg-active                         pressed fill
+     --dcc-btn-border                            border colour (variants that draw one)
+   --dcc-btn-fg-current is the resolved label colour: the hover / active rule swaps it,
+   so `color` is declared only once (here and in the wp-admin arm below). */
+.dcc-button {
+	--dcc-btn-bg: var(--wp-admin-theme-color, #2271b1);
+	--dcc-btn-fg: var(--dcc-text-inverse, #fff);
+	--dcc-btn-bg-hover: var(--wp-admin-theme-color-darker-10, #135e96);
+	--dcc-btn-fg-hover: var(--dcc-btn-fg);
+	--dcc-btn-bg-active: var(--wp-admin-theme-color-darker-20, #0a4b78);
+
+	display: inline-block;
+	border: none;
+	background: var(--dcc-btn-bg);
+	color: var(--dcc-btn-fg-current, var(--dcc-btn-fg));
+	padding: 0.65rem 1rem;
+	border-radius: var(--dcc-radius-lg);
+	font-size: 0.875rem;
+	font-weight: 500;
+	cursor: pointer;
+	text-decoration: none;
+	text-align: center;
+	transition: var(--dcc-transition-interactive);
+	line-height: 1.5;
+	box-shadow: none;
+}
+
+/* .dcc-button sets its own display, which beats the UA [hidden] rule: restore it so a
+   `hidden` plugin button stays hidden without a per-element inline style. */
+.dcc-button[hidden] {
+	display: none;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-button {
+		padding: 0.85rem 1.6rem;
+		font-size: 0.95rem;
+	}
+}
+
+.dcc-button:hover {
+	--dcc-btn-fg-current: var(--dcc-btn-fg-hover);
+
+	background: var(--dcc-btn-bg-hover);
+}
+
+/* Focus changes only the ring: fill and label stay the variant's own.
+   --dcc-focus-ring is set by a scope that needs a different ring (the trainer header);
+   it is never declared here. */
+.dcc-button:focus-visible {
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 2px;
+	box-shadow: none;
+}
+
+.dcc-button:active {
+	--dcc-btn-fg-current: var(--dcc-btn-fg-hover);
+
+	transform: translateY(0);
+	background: var(--dcc-btn-bg-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-button,
+	.dcc-button:hover,
+	.dcc-button:focus-visible {
+		transition: none;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+	.dcc-button:hover {
+		transform: translateY(-2px);
+	}
+
+	.dcc-button:focus-visible {
+		transform: translateY(-2px);
+	}
+}
+
+/* Unavailable: native :disabled and the busy convention (aria-disabled="true" on a button
+   that keeps focus while a request runs) share one look. Inactive controls are exempt from
+   WCAG 1.4.3, so the 0.5 opacity is allowed; the non-colour cues are the not-allowed cursor
+   and the control not responding: hover / pressed fill and label collapse onto the rest
+   ones and nothing lifts. The :focus-visible ring is kept (an aria-disabled control stays
+   focused). Declared after the motion branches so it wins by order as well as specificity. */
+.dcc-button:is(:disabled, [aria-disabled="true"]) {
+	--dcc-btn-bg-hover: var(--dcc-btn-bg);
+	--dcc-btn-fg-hover: var(--dcc-btn-fg);
+	--dcc-btn-bg-active: var(--dcc-btn-bg);
+
+	opacity: 0.5;
+	cursor: not-allowed;
+	transform: none;
+}
+
+.dcc-button:is(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible, :active) {
+	transform: none;
+}
+
+
+/* Button Variants — each sets only the --dcc-btn-* properties (see the base rule). */
+.dcc-button--secondary {
+	--dcc-btn-bg: var(--dcc-bg-tertiary);
+	--dcc-btn-fg: var(--dcc-text-primary);
+	--dcc-btn-bg-hover: var(--dcc-border);
+	--dcc-btn-bg-active: var(--dcc-border);
+	--dcc-btn-border: var(--dcc-border);
+
+	border: 1px solid var(--dcc-btn-border);
+}
+
+.dcc-button--secondary:hover {
+	box-shadow: none;
+}
+
+.dcc-button--ghost {
+	/* --dcc-accent (#1d8cf8) = 3.5:1 on white — fails WCAG 1.4.3 at normal size; use info (5.0:1) */
+	--dcc-btn-bg: var(--dcc-bg-primary);
+	--dcc-btn-fg: var(--dcc-info);
+	--dcc-btn-bg-hover: var(--dcc-info-bg);
+	--dcc-btn-fg-hover: var(--dcc-info-text);
+	--dcc-btn-bg-active: var(--dcc-info-bg);
+	--dcc-btn-border: var(--dcc-info);
+
+	border: 1px solid var(--dcc-btn-border);
+	padding: 0.65rem 1.3rem;
+}
+
+.dcc-button--danger {
+	--dcc-btn-bg: var(--dcc-error);
+	--dcc-btn-fg: var(--dcc-bg-primary);
+	--dcc-btn-bg-hover: var(--dcc-error-hover);
+	--dcc-btn-bg-active: var(--dcc-error-hover);
+}
+
+.dcc-button--link {
+	/* A11Y-2: accessible text token; --dcc-error (#dc3232) as text is 4.24:1 on tint (< 4.5:1). */
+	--dcc-btn-bg: transparent;
+	--dcc-btn-fg: var(--dcc-error-text);
+	--dcc-btn-bg-hover: transparent;
+	--dcc-btn-fg-hover: var(--dcc-error-hover);
+	--dcc-btn-bg-active: transparent;
+
+	border: none;
+	padding: 0;
+	font-weight: 600;
+	text-decoration: underline;
+}
+
+.dcc-button--link:hover {
+	transition: var(--dcc-transition-interactive);
+	transform: none;
+}
+
+.dcc-button--link:is(:disabled, [aria-disabled="true"]) {
+	--dcc-btn-fg-current: var(--dcc-error-light);
+
+	cursor: not-allowed;
+}
+
+/* Button with Icon Only */
+.dcc-button--icon {
+	--dcc-btn-bg: transparent;
+	--dcc-btn-fg: var(--dcc-error);
+	--dcc-btn-bg-hover: var(--dcc-error);
+	--dcc-btn-fg-hover: var(--dcc-bg-primary);
+	--dcc-btn-bg-active: var(--dcc-error);
+	--dcc-btn-border: var(--dcc-error);
+
+	border: 1px solid var(--dcc-btn-border);
+	width: 44px;
+	height: 44px;
+	padding: 10px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--dcc-radius-sm);
+	font-size: 1.25rem;
+	line-height: 1;
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-button--icon {
+		min-width: 44px;
+		min-height: 44px;
+		padding: 10px;
+	}
+}
+
+.dcc-button--icon:hover {
+	transform: none;
+}
+
+/* Button Sizes */
+.dcc-button--small {
+	padding: 0.5rem 1rem;
+	font-size: 0.875rem;
+}
+
+/* Course-specific button (frontend) */
+.dcc-course-item .dcc-button {
+	padding: 10px 20px;
+	background: linear-gradient(135deg, var(--dcc-trainer-gradient-start) 0%, var(--dcc-trainer-gradient-end) 100%);
+	border-radius: var(--dcc-radius-md);
+	font-weight: 600;
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+.dcc-course-item .dcc-button:hover {
+	opacity: 0.9;
+	transform: none;
+	box-shadow: var(--dcc-shadow-brand-hover);
+}
+
+.dcc-course-item .dcc-button:focus-visible {
+	text-decoration: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+/* Button Group Container. Dialog action rows are not built here: they use
+   `.dcc-modal-footer` (components/modals.css, DialogFooter in components/Dialog.js),
+   which fixes the order (secondary first, primary last) and the end alignment. */
+.dcc-button-row {
+	display: flex;
+	gap: var(--dcc-spacing-sm);
+	align-items: center;
+}
+
+/* Windows High Contrast / forced-colors fallbacks.
+   Buttons stay in the forced palette (no forced-color-adjust opt-out) so the
+   label and background are always a consistent system-colour pair. */
+@media (forced-colors: active) {
+
+	.dcc-button,
+	.dcc-button--secondary,
+	.dcc-button--ghost,
+	.dcc-button--danger,
+	.dcc-button--icon {
+		border: 1px solid ButtonText;
+		background: ButtonFace;
+		color: ButtonText;
+	}
+
+	/* Primary CTA (the bare .dcc-button, none of the outline variants) must
+	   stay a high-emphasis control (heavier Highlight border + bold label) — the
+	   shared flattened rule above otherwise renders it identically to the outline
+	   variants and visually indistinguishable from :disabled. ButtonFace/ButtonText
+	   is the guaranteed-legible pair; Highlight/HighlightText is not a safe label
+	   pair in every forced palette. The extra :not() clauses raise this
+	   selector's specificity above the grouped rule so it always wins, and
+	   :not(:disabled) / :not([aria-disabled="true"]) keep the disabled states (below) untouched. */
+	.dcc-button:not(.dcc-button--secondary):not(.dcc-button--ghost):not(.dcc-button--danger):not(.dcc-button--icon):not(.dcc-button--link):not(:disabled):not([aria-disabled="true"]) {
+		border: 2px solid Highlight;
+		background: ButtonFace;
+		color: ButtonText;
+		font-weight: 700;
+	}
+
+	.dcc-button:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+
+	.dcc-button:is(:disabled, [aria-disabled="true"]) {
+		color: GrayText;
+		border-color: GrayText;
+	}
+
+	.dcc-button--link {
+		color: LinkText;
+		background: transparent;
+	}
+}

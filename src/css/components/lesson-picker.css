@@ -1,0 +1,142 @@
+/* ==========================================================================
+	Lesson Picker — Admin prompt form accordion multi-select (F7)
+	========================================================================== */
+
+.dcc-lesson-picker {
+	border: 1px solid var(--dcc-border);
+	border-radius: 4px;
+	padding: 12px 16px;
+	margin: 12px 0;
+	background: var(--dcc-bg-secondary);
+}
+
+.dcc-lesson-picker legend {
+	font-weight: 600;
+	font-size: 0.875rem;
+	padding: 0 4px;
+}
+
+.dcc-lesson-picker-list {
+	max-height: 280px;
+	overflow-y: auto;
+	margin-top: 8px;
+}
+
+/* Accordion topic header */
+.dcc-lesson-picker-topic {
+	margin-bottom: 4px;
+	border: 1px solid var(--dcc-border);
+	border-radius: 3px;
+	background: var(--dcc-bg-primary);
+}
+
+.dcc-lesson-picker-topic:last-child {
+	margin-bottom: 0;
+}
+
+.dcc-lesson-picker-topic-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 12px 10px;
+	min-height: 44px;
+	margin: 0;
+	border: none;
+	background: transparent;
+	cursor: pointer;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+	text-align: start;
+	line-height: 1.4;
+}
+
+.dcc-lesson-picker-topic-toggle:hover,
+.dcc-lesson-picker-topic-toggle:focus-visible {
+	background: var(--dcc-bg-tertiary);
+}
+
+.dcc-lesson-picker-topic-toggle:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #2271b1);
+	outline-offset: -2px;
+}
+
+.dcc-lesson-picker-chevron {
+	display: inline-block;
+	width: 0;
+	height: 0;
+
+	/* The inline-start edge is the triangle's base, so it mirrors: the chevron points
+	   toward the text in LTR and RTL alike. */
+	border-inline-start: 5px solid var(--dcc-text-secondary);
+	border-top: 4px solid transparent;
+	border-bottom: 4px solid transparent;
+	transition: transform 0.15s ease;
+	flex-shrink: 0;
+}
+
+.dcc-lesson-picker-chevron--open {
+	transform: rotate(90deg);
+}
+
+/* In RTL the closed chevron points left, so a clockwise quarter turn would point up. */
+:dir(rtl) .dcc-lesson-picker-chevron--open {
+	transform: rotate(-90deg);
+}
+
+.dcc-lesson-picker-count {
+	margin-inline-start: auto;
+	font-size: 0.75rem;
+	font-weight: 400;
+	color: var(--dcc-text-secondary);
+}
+
+/* Accordion panel. CSS-2: was `padding: 4px 10px 8px 28px` — 28px physical left indent; logical form below. */
+.dcc-lesson-picker-lessons {
+	list-style: none;
+	margin: 0;
+	padding-block: 4px 8px;
+	padding-inline: 28px 10px;
+	border-top: 1px solid var(--dcc-bg-tertiary);
+}
+
+.dcc-lesson-picker-lessons li {
+	margin: 2px 0;
+}
+
+/* The whole row is the click target: a block-level flex row at least 24px tall
+   (WCAG 2.5.8) — the 16px checkbox stays, the label text no longer sets the height. */
+.dcc-lesson-picker-label {
+	display: flex;
+	align-items: center;
+	min-block-size: 24px;
+	gap: 6px;
+	font-size: 0.8125rem;
+	color: var(--dcc-text-secondary);
+	cursor: pointer;
+	line-height: 1.4;
+}
+
+.dcc-lesson-picker-label input[type="checkbox"] {
+	width: 16px;
+	height: 16px;
+	min-width: 16px;
+	margin: 0;
+	flex-shrink: 0;
+	accent-color: var(--wp-admin-theme-color, #2271b1);
+}
+
+/* WCAG 2.3.3 Animation from Interactions: this file carries a transition, so it
+   must honour a reduced-motion preference. Added 2026-08-26 — the whole-plugin
+   reduced-motion census flagged it as the one SOURCE file with motion and no
+   reduce branch. */
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-lesson-picker,
+	.dcc-lesson-picker * {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+	}
+}

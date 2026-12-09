@@ -1,0 +1,52 @@
+/* Break Periods Manager Styles */
+.dcc-break-periods {
+	margin: var(--dcc-spacing-lg) 0;
+	padding: var(--dcc-spacing-md);
+	background: var(--dcc-bg-secondary);
+	border-radius: var(--dcc-radius-md);
+	border: 1px solid var(--dcc-border);
+}
+
+.dcc-break-periods-heading {
+	font-weight: 600;
+	margin-block: 0 var(--dcc-spacing-xs);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-break-period-item {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--dcc-spacing-xs);
+	align-items: center;
+	margin-bottom: var(--dcc-spacing-sm);
+	padding: var(--dcc-spacing-sm);
+	background: var(--dcc-bg-primary);
+	border-radius: var(--dcc-radius-sm);
+	border: 1px solid var(--dcc-border);
+
+	/* Row is a <fieldset>: drop its UA min-width/inline margin so it lays out like the old div */
+	min-inline-size: 0;
+	margin-inline: 0;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-break-period-item {
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+		gap: var(--dcc-spacing-md);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-break-period-item {
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: var(--dcc-spacing-xs);
+		justify-items: stretch;
+	}
+}
+
+.dcc-break-name,
+.dcc-break-date {
+	font-size: 0.875rem;
+}

@@ -1,0 +1,156 @@
+/**
+ * Class member picker (W3 — Enrollment UX).
+ *
+ * Typeahead multi-select for adding people to a Native-provider class. Rendered
+ * progressively by class-member-picker.js (the container ships `hidden`). Uses
+ * design tokens + logical properties so it mirrors under RTL.
+ */
+
+.dcc-member-picker {
+	max-width: 560px;
+	margin-block: 1rem;
+}
+
+.dcc-member-picker > label {
+	display: block;
+	margin-block-end: 0.25rem;
+	font-weight: 600;
+}
+
+.dcc-member-results {
+	max-height: 240px;
+	margin: 0.25rem 0 0;
+	padding: 0;
+	overflow-y: auto;
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-md);
+	background: var(--dcc-bg-primary);
+	list-style: none;
+}
+
+.dcc-member-result {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0.5rem;
+	padding: 0.4rem 0.6rem;
+	border-block-end: 1px solid var(--dcc-border-light);
+	cursor: pointer;
+}
+
+.dcc-member-result:last-child {
+	border-block-end: 0;
+}
+
+.dcc-member-result:hover {
+	background: var(--dcc-primary-light);
+}
+
+/* The keyboard-active option: the #e7f3ff tint alone is 1.13:1 against the list surface, so
+   a 2px primary outline (4.63:1 on the tint, 5.21:1 on white) carries the state. It is inset
+   (negative offset) so the scrolling list never clips it, and axis-neutral so it mirrors. */
+.dcc-member-result.is-active {
+	background: var(--dcc-primary-light);
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: -2px;
+}
+
+/* Already-chosen options keep full-contrast text (the old opacity fade left the email at
+   2.27:1); the visible "added" tag carries the state, and the cursor stops inviting a click. */
+.dcc-member-result[aria-disabled="true"] {
+	cursor: default;
+}
+
+.dcc-member-result__name {
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+}
+
+.dcc-member-result__email {
+	color: var(--dcc-text-secondary);
+	font-size: 0.85em;
+}
+
+.dcc-member-result__tag {
+	margin-inline-start: auto;
+	padding: 0.05rem 0.4rem;
+	border-radius: var(--dcc-radius-sm);
+	background: var(--dcc-bg-tertiary);
+	color: var(--dcc-text-secondary);
+	font-size: 0.75em;
+}
+
+.dcc-member-result__tag + .dcc-member-result__tag {
+	margin-inline-start: 0;
+}
+
+.dcc-member-status {
+	margin: 0.4rem 0 0;
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-member-chosen {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0.6rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dcc-member-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+
+	/* CSS-3: the physical shorthand's left value was dead (overridden by padding-inline). */
+	padding-block: 0.15rem;
+	padding-inline: 0.6rem 0.15rem;
+	border: 1px solid var(--dcc-border-primary-soft);
+	border-radius: 999px;
+	background: var(--dcc-primary-light);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-member-chip__remove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+
+	/* WCAG 2.5.8 minimum target 24x24 (was 20x20). min-* keeps the glyph small while the
+	   hit area meets the floor. (CSS-M-2) */
+	min-width: 24px;
+	min-height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--dcc-text-secondary);
+	font-size: 1rem;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.dcc-member-chip__remove:hover {
+	background: var(--dcc-bg-tertiary);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-member-chip__remove:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+
+	.dcc-member-results,
+	.dcc-member-chip {
+		border: 1px solid CanvasText;
+	}
+
+	.dcc-member-result.is-active {
+		background: Highlight;
+		color: HighlightText;
+		outline-color: Highlight;
+	}
+}

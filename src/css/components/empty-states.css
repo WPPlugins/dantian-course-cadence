@@ -1,0 +1,88 @@
+/* ==========================================================================
+	Empty State Component System
+	Purpose: Unified empty state messaging for lists and data displays
+	========================================================================== */
+
+/* Base Empty State */
+.dcc-empty-state {
+	padding: var(--dcc-spacing-xl) var(--dcc-spacing-lg);
+	text-align: center;
+	color: var(--dcc-text-secondary);
+	background: var(--dcc-bg-secondary);
+	border: 2px dashed var(--dcc-border);
+	border-radius: var(--dcc-radius-lg);
+	margin: var(--dcc-spacing-md) 0;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-empty-state {
+		padding: var(--dcc-spacing-xl) var(--dcc-spacing-xl);
+	}
+}
+
+/* Empty State Title */
+.dcc-empty-state h3,
+.dcc-empty-state h4 {
+	margin: 0 0 var(--dcc-spacing-sm) 0;
+	font-size: 1.125rem;
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+}
+
+/* Empty State Description */
+.dcc-empty-state p {
+	margin: 0 0 var(--dcc-spacing-md) 0;
+	font-size: 0.875rem;
+	line-height: 1.6;
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-empty-state p:last-child {
+	margin-bottom: 0;
+}
+
+/* Button inside an empty state */
+.dcc-empty-state .dcc-button {
+	margin-top: var(--dcc-spacing-md);
+}
+
+/* Compact empty state inside a list-table row (muted copy comes from core's .description) */
+.dcc-list-empty p {
+	margin: 0 0 var(--dcc-spacing-xs);
+}
+
+.dcc-list-empty p:last-of-type {
+	margin-bottom: var(--dcc-spacing-sm);
+}
+
+/* Responsive Adjustments */
+@media (max-width: 640px) {
+
+	.dcc-empty-state {
+		padding: var(--dcc-spacing-md) var(--dcc-spacing-sm);
+	}
+
+	.dcc-empty-state h3,
+	.dcc-empty-state h4 {
+		font-size: 1rem;
+	}
+
+	.dcc-empty-state p {
+		font-size: 0.8125rem;
+	}
+}
+
+/* Print Styles */
+@media print {
+
+	.dcc-empty-state {
+		border-style: solid;
+		background: transparent;
+	}
+}
+
+/* Accessibility */
+.dcc-empty-state[role="status"] {
+	position: relative;
+}

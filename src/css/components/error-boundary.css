@@ -1,0 +1,69 @@
+/* ==========================================================================
+	Error Boundary Component Styles
+	Purpose: Styling for React error boundary fallback UI
+	========================================================================== */
+
+.dcc-error-boundary {
+	padding: var(--dcc-spacing-lg);
+	background-color: var(--dcc-error-bg);
+	border: 2px solid var(--dcc-error);
+	border-radius: var(--dcc-radius-sm);
+	margin: var(--dcc-spacing-lg) 0;
+}
+
+.dcc-error-boundary h2 {
+	margin-top: 0;
+	color: var(--dcc-error-text);
+}
+
+.dcc-error-boundary__details {
+	margin-top: var(--dcc-spacing-md);
+	padding: var(--dcc-spacing-sm);
+	background-color: var(--dcc-bg-primary);
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-sm);
+}
+
+.dcc-error-boundary__summary {
+	cursor: pointer;
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+}
+
+.dcc-error-boundary__summary:hover {
+	color: var(--dcc-primary);
+}
+
+.dcc-error-boundary__summary:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+}
+
+.dcc-error-boundary__code {
+	margin-top: var(--dcc-spacing-sm);
+	padding: var(--dcc-spacing-sm);
+	font-size: 0.75rem;
+	font-family: 'Courier New', Courier, monospace;
+	overflow: auto;
+	max-height: 200px;
+	background-color: var(--dcc-bg-tertiary);
+	border-radius: var(--dcc-radius-sm);
+}
+
+.dcc-error-boundary__button {
+	margin-top: var(--dcc-spacing-md);
+}
+
+/* Windows High Contrast / forced-colors fallbacks.
+   Ensures the error border and heading remain visually distinct
+   when user colour overrides are active. */
+@media (forced-colors: active) {
+
+	.dcc-error-boundary {
+		border: 2px solid CanvasText;
+	}
+
+	.dcc-error-boundary h2 {
+		color: CanvasText;
+	}
+}

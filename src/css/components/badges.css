@@ -1,0 +1,156 @@
+/* ==========================================================================
+	Badge Component System
+	Purpose: Unified status badges for timeline states, audiences, and statuses
+	Naming: BEM `.dcc-badge--<modifier>` throughout (CSS-M-5). The audience colour
+	modifiers (--student/--trainer/--both) are defined once, in components/cards.css
+	(amber-trainer palette), and emitted only by the admin prompt card; they are NOT
+	duplicated here. The former flat `.dcc-badge-*` vocabulary was migrated to BEM and
+	the dead red audience trio removed.
+	========================================================================== */
+
+/* Base Badge Styles */
+.dcc-badge {
+	display: inline-block;
+	padding: 4px var(--dcc-spacing-sm);
+	border-radius: 20px;
+	font-size: var(--dcc-text-xs);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+/* Compact variant — denser badge for the weekly-overview/table context (CSS-M-05).
+   Replaces the former contextual `.dcc-weekly-overview .dcc-badge` override in
+   admin.css; keep the base's uppercase + letter-spacing, tighten the box. */
+.dcc-badge--compact {
+	padding: 2px 8px;
+	border-radius: 3px;
+	line-height: 1.5;
+}
+
+/* Timeline Status Badges */
+.dcc-badge--current {
+	background: var(--dcc-primary);
+	color: var(--dcc-bg-primary);
+}
+
+.dcc-badge--future {
+	background: var(--dcc-info-bg);
+	color: var(--dcc-primary);
+	border: 1px solid var(--dcc-border-primary-soft);
+}
+
+.dcc-badge--past {
+	background: var(--dcc-bg-tertiary);
+
+	/* --dcc-text-secondary (#646970) = 4.0:1 on #f0f0f1 — use on-tinted variant instead */
+	color: var(--dcc-text-secondary-on-tinted);
+}
+
+.dcc-badge--locked {
+	background: var(--dcc-warning-bg);
+	color: var(--dcc-text-primary);
+	border: 1px solid var(--dcc-border-warning-soft);
+}
+
+/* Status Badges */
+.dcc-badge--active {
+	background: var(--dcc-success-bg);
+
+	/* --dcc-success-hover (#008a20) = 4.2:1 on #edfaef (fails 4.5:1 at small sizes) — use success-text token (5.8:1) */
+	color: var(--dcc-success-text);
+	border: 1px solid var(--dcc-border-success-soft);
+}
+
+.dcc-badge--inactive {
+	background: var(--dcc-bg-tertiary);
+
+	/* --dcc-text-secondary (#646970) = 4.0:1 on #f0f0f1 — use on-tinted variant instead */
+	color: var(--dcc-text-secondary-on-tinted);
+}
+
+.dcc-badge--pending {
+	background: var(--dcc-warning-bg);
+
+	/* --dcc-warning (#dba617) = 2.5:1 on #fcf9e8 — use warning-text token for 4.6:1 */
+	color: var(--dcc-warning-text);
+	border: 1px solid var(--dcc-border-warning-soft);
+}
+
+/* Weekly Overview "Paused" status: same warning pairing as --pending (4.84:1 on #fcf9e8). */
+.dcc-badge--paused {
+	background: var(--dcc-warning-bg);
+	color: var(--dcc-warning-text);
+	border: 1px solid var(--dcc-border-warning-soft);
+}
+
+.dcc-badge--error {
+	background: var(--dcc-error-bg);
+
+	/* --dcc-error (#dc3232) = 4.4:1 on #fef7f7 (fails WCAG 1.4.3) — use error-text token */
+	color: var(--dcc-error-text);
+	border: 1px solid var(--dcc-border-error-soft);
+}
+
+/* Course Badge (Frontend) */
+.dcc-course-badge {
+	display: inline-block;
+	background: var(--dcc-primary-light);
+	/* RF-19: own text token so host-dark can lighten it for the stacked chip (frontend.css); light mode = the primary. */
+	color: var(--dcc-course-badge-text, var(--dcc-primary));
+	padding: 4px var(--dcc-spacing-sm);
+	border-radius: var(--dcc-radius-xl);
+	font-size: 0.85em;
+	font-weight: 600;
+	margin-inline-start: var(--dcc-spacing-sm);
+}
+
+/* Badge Sizes */
+.dcc-badge--small {
+	font-size: var(--dcc-text-xs);
+	padding: 2px 8px;
+}
+
+/* Responsive Badge Adjustments */
+@media (max-width: 640px) {
+
+	.dcc-badge {
+		font-size: var(--dcc-text-xs);
+		padding: 3px 8px;
+	}
+
+	.dcc-course-badge {
+		font-size: 0.8em;
+	}
+}
+
+/* Accessibility */
+.dcc-badge[role="status"] {
+	position: relative;
+}
+
+/* Print Styles */
+@media print {
+
+	.dcc-badge {
+		border: 1px solid currentcolor !important;
+		background: transparent !important;
+		color: inherit !important;
+	}
+}
+
+/* Windows High Contrast / forced-colors fallbacks.
+   Status meaning is preserved with a visible border + text label;
+   user-overridden colours take precedence over our palette tokens. */
+@media (forced-colors: active) {
+
+	.dcc-badge,
+	.dcc-course-badge {
+		border: 1px solid CanvasText;
+		background: Canvas;
+		color: CanvasText;
+		forced-color-adjust: none;
+	}
+}

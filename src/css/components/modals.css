@@ -1,0 +1,274 @@
+/* ==========================================================================
+	Modal Component Styles
+	Purpose: Unified modal/overlay system for admin and frontend
+	========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+	/* The dialog box carries `animation: dccSlideUp`. It renders on host pages (Weekly
+	   Overview, Email Dashboard, …) OUTSIDE .dcc-admin-app, so the .dcc-admin-app
+	   reduced-motion catch-all in accessibility.css does not reach it — it must be gated
+	   here, in the wrapper-agnostic per-component branch. (CSS-H-1) */
+	.dcc-dialog > .dcc-modal-dialog {
+		animation: none;
+	}
+}
+
+/* Lock page scroll behind an open modal. An open native .dcc-dialog (components/Dialog.js,
+   openDialog()) is matched by its [open] attribute. The lock sits on the root scroller
+   (html) and reserves the scrollbar gutter, so removing a classic scrollbar does not shift
+   the page sideways. */
+html:has(.dcc-dialog[open]) {
+	overflow: hidden;
+	scrollbar-gutter: stable;
+}
+
+/* Admin modal dialogs inside a native .dcc-dialog */
+.dcc-dialog > .dcc-modal-dialog {
+	position: relative;
+	inset: auto;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
+	border-radius: var(--dcc-radius-lg);
+	max-inline-size: 95%;
+	inline-size: 95%;
+	min-inline-size: 0;
+
+	/* Ceiling = the host <dialog>'s content box (it is padded and fills the viewport), not 100vh,
+	   which is the large viewport on mobile browsers and pushes the pinned footer off-screen. */
+	max-block-size: 100%;
+	overflow: hidden;
+	box-shadow: var(--dcc-shadow-lg);
+	animation: dccSlideUp 0.3s ease;
+	margin: 0;
+}
+
+/* Text colour is set once on the dialog box above and carried by inheritance, so every
+   component keeps its own colour (buttons, required markers, muted detail text, badges).
+   A host theme that colours bare form-copy elements globally is reset by this selector:
+   :where() zeroes the box part, leaving element-level specificity (0,0,1), which beats
+   the universal selector and loses to any plugin component class (0,1,0). */
+:where(.dcc-dialog > .dcc-modal-dialog) :is(label, p, h1, h2, h3, input, select, textarea) {
+	color: inherit;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-dialog > .dcc-modal-dialog {
+		max-inline-size: min(700px, 90vw);
+		inline-size: 90%;
+		border-radius: var(--dcc-radius-xl);
+	}
+}
+
+/* Native <dialog class="dcc-dialog"> host (components/Dialog.js, openDialog()).
+   The top layer sits above wp-admin chrome, so no admin-bar or sidebar offset applies:
+   the inner .dcc-modal-dialog box may use the full viewport. */
+.dcc-dialog {
+	padding: 0;
+	border: 0;
+	margin: 0;
+	background: transparent;
+	color: inherit;
+	inline-size: 100%;
+	block-size: 100%;
+	max-inline-size: 100%;
+	max-block-size: 100%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.dcc-dialog[open] {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--dcc-spacing-md);
+	box-sizing: border-box;
+}
+
+.dcc-dialog::backdrop {
+	background: var(--dcc-overlay-backdrop-85, rgb(0 0 0 / 85%));
+}
+
+@keyframes dccSlideUp {
+
+	from {
+		transform: translateY(20px);
+		opacity: 0;
+	}
+
+	to {
+		transform: translateY(0);
+		opacity: 1;
+	}
+}
+
+/* Modal Header */
+.dcc-modal-header {
+	display: flex;
+	flex-wrap: nowrap;
+	justify-content: space-between;
+	align-items: center;
+	padding: var(--dcc-spacing-sm);
+	border-block-end: 1px solid var(--dcc-border);
+	background: var(--dcc-bg-secondary);
+	inline-size: 100%;
+	box-sizing: border-box;
+	flex-shrink: 0;
+}
+
+.dcc-modal-header h2,
+.dcc-modal-header h3 {
+	margin: 0;
+	font-size: 1.125rem;
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+	flex: 1;
+	min-inline-size: 0;
+	padding-inline-end: var(--dcc-spacing-sm);
+}
+
+.dcc-modal-header h3 {
+	font-size: 1.125rem;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-modal-header {
+		padding: var(--dcc-spacing-lg);
+	}
+
+	.dcc-modal-header h2,
+	.dcc-modal-header h3 {
+		font-size: 1.25rem;
+	}
+}
+
+/* Modal Close Button */
+.dcc-modal-close {
+	background: transparent;
+	border: none;
+	font-size: 1.75rem;
+	line-height: 1;
+	cursor: pointer;
+
+	/* On the #f9f9f9 header, --dcc-text-secondary (#646970) is 5.25:1 and the on-tinted variant
+	   (#50545a) is 7.24:1; the on-tinted variant also holds 5.56:1 on a #dcdcde fill, where
+	   #646970 is only 4.04:1 */
+	color: var(--dcc-text-secondary-on-tinted);
+	inline-size: 44px;
+	block-size: 44px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--dcc-radius-sm);
+	transition: var(--dcc-transition-interactive);
+	padding: 0;
+	flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-modal-close {
+		font-size: 2rem;
+	}
+}
+
+.dcc-modal-close:hover {
+	background: var(--dcc-border);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-modal-close:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+	background: var(--dcc-border);
+	color: var(--dcc-text-primary);
+}
+
+/* Modal Body */
+.dcc-modal-body {
+	padding: var(--dcc-spacing-sm);
+	flex: 1 1 auto;
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-modal-body {
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+/* Modal Footer: one order for every dialog. Secondary actions (Cancel, Close) come
+   first in the DOM and primary or destructive last, aligned to the end. On a narrow
+   screen the stack is reversed so the primary sits on top while the tab order stays
+   secondary first (components/Dialog.js DialogFooter, the PHP and vanilla dialogs). */
+.dcc-modal-footer {
+	display: flex;
+	flex-direction: column-reverse;
+	gap: var(--dcc-spacing-xs);
+	padding: var(--dcc-spacing-sm);
+	border-block-start: 1px solid var(--dcc-border);
+	background: var(--dcc-bg-secondary);
+	flex-shrink: 0;
+}
+
+/* Small screens: keep the primary action in view while the body scrolls */
+@media (max-width: 639px) {
+
+	.dcc-modal-footer {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 1;
+	}
+
+	/* React forms put the footer inside the scrolling body: bleed it to the body edges. */
+	.dcc-modal-body .dcc-modal-footer {
+		inset-block-end: calc(-1 * var(--dcc-spacing-sm));
+		margin-inline: calc(-1 * var(--dcc-spacing-sm));
+	}
+}
+
+@media (min-width: 640px) {
+
+	.dcc-modal-footer {
+		flex-direction: row;
+		justify-content: flex-end;
+		gap: var(--dcc-spacing-sm);
+		padding: var(--dcc-spacing-lg);
+	}
+
+	/* A footer inside the body (a form's own action row) is a separated row, not a bar. */
+	.dcc-modal-body .dcc-modal-footer {
+		padding: var(--dcc-spacing-sm) 0 0;
+		background: transparent;
+	}
+}
+
+/* ==========================================================================
+	Forced Colors (Windows High Contrast Mode)
+	========================================================================== */
+
+@media (forced-colors: active) {
+
+	.dcc-dialog::backdrop {
+		background-color: Canvas;
+	}
+
+	.dcc-modal-dialog {
+		border: 2px solid CanvasText;
+		background-color: Canvas;
+		color: CanvasText;
+	}
+
+	.dcc-modal-header,
+	.dcc-modal-footer {
+		border-color: CanvasText;
+	}
+}

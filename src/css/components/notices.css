@@ -1,0 +1,90 @@
+/* ==========================================================================
+	Notice Component Styles
+	Purpose: one feedback-message contract for admin and frontend.
+	  .dcc-notice            geometry (padding, radius, margin, inline-start bar)
+	  .dcc-notice--<type>    colour only: info | success | warning | error
+	  .dcc-field-error       inline error text under a form control (no box)
+	========================================================================== */
+
+/* Base Notice */
+.dcc-notice {
+	padding: var(--dcc-spacing-md) var(--dcc-spacing-lg);
+	border-radius: var(--dcc-radius-md);
+	margin: var(--dcc-spacing-md) 0;
+	border-inline-start: 4px solid;
+}
+
+/* Notice Content */
+.dcc-notice p {
+	margin: var(--dcc-spacing-xs) 0;
+}
+
+/* Notice Variants (colour only; the bar is the non-colour cue next to the text). */
+.dcc-notice--info {
+	background: var(--dcc-info-bg);
+	border-color: var(--dcc-info);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-notice--success {
+	background: var(--dcc-success-bg);
+	border-color: var(--dcc-success);
+	color: var(--dcc-success-text); /* --dcc-success-hover (#008a20) = 4.2:1 on #edfaef fails at small sizes — use success-text token */
+}
+
+.dcc-notice--warning {
+	background: var(--dcc-warning-bg);
+	border-color: var(--dcc-warning);
+	color: var(--dcc-text-primary); /* darkened from --dcc-warning-hover (~2.7:1) for WCAG AA contrast on warning-bg */
+}
+
+.dcc-notice--error {
+	background: var(--dcc-error-bg);
+	border-color: var(--dcc-error);
+
+	/* --dcc-error (#dc3232) = 4.4:1 on #fef7f7 (fails WCAG 1.4.3) — use error-text token */
+	color: var(--dcc-error-text);
+}
+
+/* Inline field error: plain text under its control, tied to it by aria-describedby.
+   --dcc-error-text is 6.31:1 on #fff (light) and 8.24:1 on the dark surface; the message
+   itself (plus aria-invalid on the control) carries the meaning, so colour is not the only cue. */
+.dcc-field-error {
+	margin-block-start: var(--dcc-spacing-xs);
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-error-text);
+}
+
+/* Windows High Contrast / forced-colors: status meaning preserved via border colour + text.
+   Soft background fills disappear in forced-colors mode, so a distinct inline-start border + CanvasText
+   is the only visible semantic signal. */
+@media (forced-colors: active) {
+
+	.dcc-notice--info {
+		border-inline-start: 4px solid Highlight;
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.dcc-notice--success {
+		border-inline-start: 4px solid ButtonText;
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.dcc-notice--warning {
+		border-inline-start: 4px solid Mark;
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.dcc-notice--error {
+		border-inline-start: 4px solid LinkText;
+		background: Canvas;
+		color: CanvasText;
+	}
+
+	.dcc-field-error {
+		color: CanvasText;
+	}
+}

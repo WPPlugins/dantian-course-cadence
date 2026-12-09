@@ -1,0 +1,2010 @@
+/* ==========================================================================
+	Dantian Course Cadence - Frontend Styles
+	========================================================================== */
+
+/* ==========================================================================
+	Component Imports (must precede all other rules per CSS spec)
+	========================================================================== */
+
+@import url(utilities/tokens.css);
+@import url(utilities/screen-reader.css);
+@import url(components/modals.css);
+@import url(components/notices.css);
+@import url(components/buttons.css);
+@import url(components/badges.css);
+
+/* ==========================================================================
+	Scoped box-sizing reset (CSS-H-01)
+	Frontend output renders inside arbitrary themes; without this, width:100% +
+	padding overflows when a theme sets box-sizing: content-box. Scoped to the
+	plugin's shortcode roots so it never touches theme elements (mirrors the
+	admin reset). Specificity (0,1,0) beats a theme's bare `* {}` reset.
+	========================================================================== */
+.dcc-student-guidance,
+.dcc-all-courses-guidance,
+.dcc-trainer-guidance,
+.dcc-email-prefs,
+.dcc-admin-preview {
+	box-sizing: border-box;
+
+	/* Body text rides the fluid type scale (tokens.css): 14px at 320px, 16px from ~640px. The
+	   em-sized children scale with it; headings read the --dcc-text-lg/xl/2xl steps. */
+	font-size: var(--dcc-text-base);
+}
+
+.dcc-student-guidance *,
+.dcc-student-guidance *::before,
+.dcc-student-guidance *::after,
+.dcc-all-courses-guidance *,
+.dcc-all-courses-guidance *::before,
+.dcc-all-courses-guidance *::after,
+.dcc-trainer-guidance *,
+.dcc-trainer-guidance *::before,
+.dcc-trainer-guidance *::after,
+.dcc-email-prefs *,
+.dcc-email-prefs *::before,
+.dcc-email-prefs *::after,
+.dcc-admin-preview *,
+.dcc-admin-preview *::before,
+.dcc-admin-preview *::after {
+	box-sizing: border-box;
+}
+
+/* ==========================================================================
+	Dark mode — theme-colour shield (T0019 point 4, D0038/D0039)
+	OS branch ONLY. Under the opt-in OS branch a LIGHT host theme keeps painting its own dark
+	heading, label, link and field colours inside the now-dark plugin roots (dark-on-dark).
+	Bind those elements to plugin tokens while that branch is active. The host-theme branch
+	needs no shield (a theme that declares dark already colours its own elements light), so it
+	is left as it was. The gate sits in :where() and the field exclusions in :where() too, so
+	every rule here is (0,1,1): it ties a theme's `.entry-content h2` or `input[type="search"]`
+	and wins by load order, while every plugin component rule below (same weight, later in the
+	file) still wins.
+	========================================================================== */
+@media screen and (prefers-color-scheme: dark) {
+
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance :is(h1, h2, h3, h4, h5, h6, label, legend),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance :is(h1, h2, h3, h4, h5, h6, label, legend),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance :is(h1, h2, h3, h4, h5, h6, label, legend),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs :is(h1, h2, h3, h4, h5, h6, label, legend),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance .description,
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance .description,
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance .description,
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs .description {
+		color: var(--dcc-text-primary);
+	}
+
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance a:where(:not(.dcc-button)),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance a:where(:not(.dcc-button)),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance a:where(:not(.dcc-button)),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs a:where(:not(.dcc-button)) {
+		color: var(--dcc-primary);
+	}
+
+	/* Form fields: a light theme's `input[type="search"]` (0,1,1) out-weighs the plugin's own
+	   (0,1,0) field rules and keeps a white field inside the dark card. Surface and ink only; the
+	   border colour is left to the field's own rule so its focus cue is untouched. */
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"])),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"])),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"])),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs :is(input, select, textarea):where(:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"])) {
+		background-color: var(--dcc-bg-primary);
+		color: var(--dcc-text-primary);
+	}
+}
+
+/* ==========================================================================
+	Student Guidance Shortcode
+	Main container and layout for student-facing guidance display
+	========================================================================== */
+
+.dcc-student-guidance {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-sm);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-surface-sm);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-student-guidance {
+		border-radius: var(--dcc-radius-xl);
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-student-guidance {
+		box-shadow: var(--dcc-shadow-surface-lg);
+	}
+}
+
+.dcc-all-courses-guidance {
+	display: grid;
+	gap: var(--dcc-spacing-sm);
+}
+
+/* R2-14: the student page's quiet route to Email Preferences, at the foot of the page. */
+.dcc-student-prefs-link {
+	margin: var(--dcc-spacing-sm) 0 0;
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-all-courses-guidance {
+		gap: var(--dcc-spacing-md);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-all-courses-guidance {
+		gap: var(--dcc-spacing-lg);
+	}
+}
+
+.dcc-guidance-header {
+	position: relative;
+	top: auto;
+	z-index: var(--dcc-z-sticky);
+	background: var(--dcc-bg-primary);
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-sm);
+	box-shadow: var(--dcc-shadow-surface-sm);
+	margin-bottom: var(--dcc-spacing-lg);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-guidance-header {
+		border-radius: var(--dcc-radius-xl);
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+/* Sticky only where the viewport is tall enough to leave room for the content under it: a
+   sticky header (title, date nav, search) in a short landscape viewport would cover most of
+   the screen (WCAG 1.4.10 reflow, 2.4.11). CSS-M-03: sticky needs the nearest scroll
+   container to be the viewport; inside a constrained/overflow-hidden/transformed wrapper
+   (some FSE/Group blocks) it degrades to static, which is acceptable. The local
+   --dcc-guidance-header-offset approximates the stuck header's height so a focused card
+   control scrolls clear of it (scroll-margin, not scroll-padding, which would need the
+   root scroller and so a host-page side effect). Verify the height rendered. */
+@media (min-width: 640px) and (min-height: 40rem) {
+
+	.dcc-all-courses-guidance {
+		--dcc-guidance-header-offset: 10rem;
+	}
+
+	.dcc-guidance-header {
+		position: sticky;
+		top: 0;
+	}
+
+	.dcc-all-courses-guidance .dcc-student-guidance :is(a, button, input, select, textarea, summary, [tabindex]) {
+		scroll-margin-block-start: var(--dcc-guidance-header-offset);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-guidance-header {
+		box-shadow: var(--dcc-shadow-surface-lg);
+	}
+}
+
+.dcc-guidance-header h2 {
+	margin: 0 0 var(--dcc-spacing-md) 0;
+	font-size: var(--dcc-text-xl);
+}
+
+.dcc-course-section {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-sm);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-surface-sm);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-section {
+		border-radius: var(--dcc-radius-xl);
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-course-section {
+		box-shadow: var(--dcc-shadow-surface-lg);
+	}
+}
+
+.dcc-course-title {
+	margin-top: 0;
+	margin-bottom: var(--dcc-spacing-md);
+	padding-bottom: var(--dcc-spacing-sm);
+	border-bottom: 2px solid var(--dcc-primary);
+	color: var(--dcc-primary);
+}
+
+/* ==========================================================================
+	Course Cards — multi-course (all-courses) view
+	Each course rendered as a visually distinct card with drop-shadow.
+	========================================================================== */
+
+.dcc-course-card {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-md);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-card-sm);
+	position: relative;
+}
+
+/* Hover elevation lives on a pseudo-element whose opacity is animated (compositor-only), so
+   the hover never repaints the card. inset: -1px covers the 1px border, so the shadow starts at
+   the border edge as the animated box-shadow did. The shadow is outer-only, so the card's
+   content stays visible; pointer-events: none keeps it from intercepting clicks. */
+.dcc-course-card::after {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	box-shadow: var(--dcc-shadow-card-hover);
+	opacity: 0;
+	pointer-events: none;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-card {
+		border-radius: var(--dcc-radius-xl);
+		padding: var(--dcc-spacing-xl);
+		box-shadow: var(--dcc-shadow-card-md);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-course-card {
+		box-shadow: var(--dcc-shadow-card-lg);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+	.dcc-course-card::after {
+		transition: opacity 0.2s ease;
+	}
+
+	.dcc-course-card:hover::after {
+		opacity: 1;
+	}
+}
+
+.dcc-course-card__title {
+	margin: 0;
+	/* h2 under the guidance header's h1 (--dcc-text-2xl): one fluid step down, never the host h2 size. */
+	font-size: var(--dcc-text-xl);
+	line-height: 1.25;
+}
+
+.dcc-course-card__header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--dcc-spacing-xs);
+	margin-bottom: var(--dcc-spacing-md);
+	padding-bottom: var(--dcc-spacing-sm);
+	border-bottom: 2px solid var(--dcc-primary);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-card__header {
+		flex-direction: row;
+		align-items: baseline;
+		justify-content: space-between;
+	}
+}
+
+.dcc-course-card__week-indicator {
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary);
+	white-space: nowrap;
+}
+
+/*
+ * TUT-F03: with several timelines each card states its own week's dates under
+ * its week indicator, as one right-aligned group beside the title.
+ */
+.dcc-course-card__week {
+	display: flex;
+	flex-direction: column;
+	gap: var(--dcc-spacing-xs);
+}
+
+.dcc-course-card__week-range {
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-card__week {
+		align-items: flex-end;
+		text-align: end;
+	}
+}
+
+/*
+ * TL-1: a closed-out series stays in the list (its past guidance is still
+ * browsable) but must not compete visually with subjects the student is
+ * actively studying. The header rule drops to the neutral border token so the
+ * card reads as settled; the status is ALSO carried by the "Finished" text and
+ * the completion notice, never by colour alone (WCAG 1.4.1).
+ */
+.dcc-course-card--finished .dcc-course-card__header {
+	border-bottom-color: var(--dcc-border-default-alpha);
+}
+
+.dcc-guidance-section {
+	margin-bottom: var(--dcc-spacing-md); /* was 18px; closest token is --dcc-spacing-md (16px) */
+}
+
+.dcc-guidance-section h3 {
+	margin-bottom: var(--dcc-spacing-sm);
+	font-size: var(--dcc-text-lg);
+}
+
+.dcc-prompt-list {
+	display: grid;
+	gap: var(--dcc-spacing-sm);
+}
+
+.dcc-prompt {
+	border: 1px solid var(--dcc-border-subtle-alpha);
+	border-radius: var(--dcc-radius-xl);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	background: var(--dcc-info-bg);
+}
+
+/* The subject is a heading whose level follows where the list is placed (h4 or h5), so it
+   is sized by class and not by level. It keeps the look of the bold line it replaced. The
+   .dcc-prompt parent lifts it above the section-heading rules (.dcc-audience-section h4) and a
+   theme's .entry-content h4, so it keeps its own size, weight and colour. */
+.dcc-prompt .dcc-prompt__subject {
+	display: block;
+	margin: 0 0 var(--dcc-spacing-xs);
+	color: var(--dcc-text-primary);
+	font-size: var(--dcc-text-base);
+	font-weight: 700;
+	line-height: inherit;
+}
+
+.dcc-history {
+	margin-bottom: var(--dcc-spacing-sm);
+}
+
+/* Native <details> disclosure — the summary is styled to read as the former
+   toggle button (no marker), and is keyboard-operable by the browser. */
+.dcc-history-summary {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	min-height: 24px;
+	border: 1px solid var(--dcc-border-strong-alpha);
+	border-radius: var(--dcc-radius-lg);
+	background: var(--dcc-bg-primary);
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
+	font-size: 0.9rem;
+	cursor: pointer;
+	list-style: none;
+}
+
+.dcc-history-summary::-webkit-details-marker {
+	display: none;
+}
+
+/* Label swap is driven by the native [open] state — both strings are
+   server-rendered and translated, so the disclosure needs no JavaScript. */
+.dcc-history-label--hide {
+	display: none;
+}
+
+.dcc-history[open] .dcc-history-label--show {
+	display: none;
+}
+
+.dcc-history[open] .dcc-history-label--hide {
+	display: inline;
+}
+
+.dcc-history-group {
+	margin-top: var(--dcc-spacing-sm);
+}
+
+.dcc-attachments {
+	margin: var(--dcc-spacing-sm) 0 0;
+	padding-inline-start: var(--dcc-spacing-lg);
+}
+
+.dcc-attachments li {
+	line-height: 1.4;
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	padding: 2px 0;
+}
+
+.dcc-attachment-icon {
+	display: inline-block;
+	inline-size: 16px;
+	block-size: 16px;
+	flex-shrink: 0;
+	background-color: currentcolor;
+	color: var(--dcc-text-secondary);
+	-webkit-mask: var(--dcc-icon) no-repeat center / contain;
+	mask: var(--dcc-icon) no-repeat center / contain;
+}
+
+/* Attachment glyphs: paths from WordPress Dashicons (GPLv2+, https://github.com/WordPress/dashicons), inlined so the member pages need no icon font. */
+.dcc-attachment-icon--pdf {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.8 14H5v1h.8c.3 0 .5-.2.5-.5s-.2-.5-.5-.5zM11 2H3v16h13V7l-5-5zM7.2 14.6c0 .8-.6 1.4-1.4 1.4H5v1H4v-4h1.8c.8 0 1.4.6 1.4 1.4v.2zm4.1.5c0 1-.8 1.9-1.9 1.9H8v-4h1.4c1 0 1.9.8 1.9 1.9v.2zM15 14h-2v1h1.5v1H13v1h-1v-4h3v1zm0-2H4V3h7v4h4v5zm-5.6 2H9v2h.4c.6 0 1-.4 1-1s-.5-1-1-1z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--document {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zM5 3v1h6V3H5zm7 3h3l-3-3v3zM5 5v1h6V5H5zm10 3V7H5v1h10zM5 9v1h4V9H5zm10 3V9h-5v3h5zM5 11v1h4v-1H5zm10 3v-1H5v1h10zm-3 2v-1H5v1h7z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--spreadsheet {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm-1 4V3H5v3h6zM8 8V7H5v1h3zm3 0V7H9v1h2zm4 0V7h-3v1h3zm-7 2V9H5v1h3zm3 0V9H9v1h2zm4 0V9h-3v1h3zm-7 2v-1H5v1h3zm3 0v-1H9v1h2zm4 0v-1h-3v1h3zm-7 2v-1H5v1h3zm3 0v-1H9v1h2zm4 0v-1h-3v1h3zm-7 2v-1H5v1h3zm3 0v-1H9v1h2z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--interactive {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm0 4h3l-3-3v3zm2 8V8H6v6h3l-1 2h1l1-2 1 2h1l-1-2h3zm-6-3c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm5-2v2h-3V9h3zm0 3v1H7v-1h6z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--archive {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm0 4h3l-3-3v3zM8 3.5v2l1.8-1zM11 5L9.2 6 11 7V5zM8 6.5v2l1.8-1zM11 8L9.2 9l1.8 1V8zM8 9.5v2l1.8-1zm3 1.5l-1.8 1 1.8 1v-2zm-1.5 6c.83 0 1.62-.72 1.5-1.63-.05-.38-.49-1.61-.49-1.61l-1.99-1.1s-.45 1.95-.52 2.71c-.07.77.67 1.63 1.5 1.63zm0-2.39c.42 0 .76.34.76.76 0 .43-.34.77-.76.77s-.76-.34-.76-.77c0-.42.34-.76.76-.76z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--image {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2.25 1h15.5c.69 0 1.25.56 1.25 1.25v15.5c0 .69-.56 1.25-1.25 1.25H2.25C1.56 19 1 18.44 1 17.75V2.25C1 1.56 1.56 1 2.25 1zM17 17V3H3v14h14zM10 6c0-1.1-.9-2-2-2s-2 .9-2 2 .9 2 2 2 2-.9 2-2zm3 5s0-6 3-6v10c0 .55-.45 1-1 1H5c-.55 0-1-.45-1-1V8c2 0 3 4 3 4s1-3 3-3 3 2 3 2z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--video {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm0 4h3l-3-3v3zm-1 8v-3c0-.27-.1-.51-.29-.71-.2-.19-.44-.29-.71-.29H7c-.27 0-.51.1-.71.29-.19.2-.29.44-.29.71v3c0 .27.1.51.29.71.2.19.44.29.71.29h3c.27 0 .51-.1.71-.29.19-.2.29-.44.29-.71zm3 1v-5l-2 2v1z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--audio {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm0 4h3l-3-3v3zm1 7.26V8.09c0-.11-.04-.21-.12-.29-.07-.08-.16-.11-.27-.1 0 0-3.97.71-4.25.78C8.07 8.54 8 8.8 8 9v3.37c-.2-.09-.42-.07-.6-.07-.38 0-.7.13-.96.39-.26.27-.4.58-.4.96 0 .37.14.69.4.95.26.27.58.4.96.4.34 0 .7-.04.96-.26.26-.23.64-.65.64-1.12V10.3l3-.6V12c-.67-.2-1.17.04-1.44.31-.26.26-.39.58-.39.95 0 .38.13.69.39.96.27.26.71.39 1.08.39.38 0 .7-.13.96-.39.26-.27.4-.58.4-.96z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--text {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zM5 3v1h6V3H5zm7 3h3l-3-3v3zM5 5v1h6V5H5zm10 3V7H5v1h10zm0 2V9H5v1h10zm0 2v-1H5v1h10zm-4 2v-1H5v1h6z'/%3E%3C/svg%3E");
+}
+
+.dcc-attachment-icon--default {
+	--dcc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M12 2l4 4v12H4V2h8zm0 4h3l-3-3v3z'/%3E%3C/svg%3E");
+}
+
+@media (forced-colors: active) {
+
+	.dcc-attachment-icon {
+		forced-color-adjust: none;
+		background-color: CanvasText;
+	}
+}
+
+/* .dcc-shortcode-notice is an emitter hook on the .dcc-notice base (components/notices.css); only its <small> line is styled here. */
+.dcc-shortcode-notice small {
+	display: block;
+	margin-top: var(--dcc-spacing-xs);
+	opacity: 0.85;
+	font-size: 0.9em;
+}
+
+/* ==========================================================================
+	Week Navigation
+	========================================================================== */
+
+/* ==========================================================================
+	Progress Bar
+	Visual indicator showing timeline completion percentage
+	========================================================================== */
+
+.dcc-progress-bar {
+	margin-bottom: var(--dcc-spacing-md);
+}
+
+.dcc-progress-bar__track {
+	width: 100%;
+	height: 8px;
+	background: var(--dcc-border-light);
+	border-radius: var(--dcc-radius-md);
+	overflow: hidden;
+}
+
+.dcc-progress-bar__fill {
+	height: 100%;
+	width: 100%;
+
+	/* PERF-6 (INP/CWV): animate a compositor-only property (transform), not width
+	   (main-thread layout). The renderer sets --dcc-progress (0–100); the fill scales
+	   from its start edge. `transform-origin` takes no logical keywords (`inline-start`
+	   is invalid and silently falls back to the centre), so the RTL mirror is explicit. */
+	transform: scaleX(calc(var(--dcc-progress, 0) / 100));
+	transform-origin: left center;
+	background: var(--dcc-primary);
+	border-radius: var(--dcc-radius-md);
+	transition: transform 0.4s ease;
+}
+
+[dir="rtl"] .dcc-progress-bar__fill {
+	transform-origin: right center;
+}
+
+.dcc-progress-bar__label {
+	display: block;
+	margin-top: var(--dcc-spacing-xs);
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary);
+}
+
+/* ==========================================================================
+	Guidance Search
+	AJAX keyword search across all weeks of a timeline
+	========================================================================== */
+
+.dcc-search-wrapper {
+	margin-bottom: var(--dcc-spacing-md);
+}
+
+.dcc-search-form {
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+}
+
+.dcc-search-input {
+	flex: 1;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border-control);
+	border-radius: var(--dcc-radius-md);
+	font-size: 0.95em;
+	max-width: 400px;
+
+	/* Tokenised surface: without these the browser-native white field sits
+	 * jarringly on the dark card when the dark token branch is active. */
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-search-input:focus-visible {
+	border-color: var(--dcc-primary);
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	box-shadow: 0 0 0 2px var(--dcc-focus-ring-primary);
+}
+
+/* No-JS result count ("N results found."), emitted above the results list. Secondary text:
+   #646970 on white 5.53:1 (dark #b9c1c7 on #1a1f23 9.11:1). The submit button beside the input
+   takes its look from .dcc-button--secondary; guidance-search.js hides it with [hidden], which
+   .dcc-button[hidden] in buttons.css keeps working. */
+.dcc-search-summary {
+	margin-block: 0 var(--dcc-spacing-xs);
+	font-size: 0.9em;
+	color: var(--dcc-text-secondary);
+}
+
+/* The plugin supplies its own labelled, keyboard-reachable clear button; hide the
+ * browser's native search-cancel control so there is only one "×". */
+.dcc-search-input::-webkit-search-cancel-button {
+	-webkit-appearance: none;
+	appearance: none;
+	display: none;
+}
+
+.dcc-search-clear {
+	background: none;
+	border: none;
+	font-size: 1.3em;
+	color: var(--dcc-text-light);
+	cursor: pointer;
+	padding: 2px var(--dcc-spacing-xs);
+	line-height: 1;
+	min-width: 44px;
+	min-height: 44px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/*
+ * The clear control is rendered with the `hidden` attribute and only revealed
+ * by JS at >=2 typed characters. The `display: inline-flex` above outranks the
+ * UA `[hidden] { display: none }` rule (equal specificity, later in the
+ * cascade), so without this guard the "x" showed next to the empty search box
+ * on first paint (UX-3). This higher-specificity rule restores `hidden`.
+ */
+.dcc-search-clear[hidden] {
+	display: none;
+}
+
+.dcc-search-clear:hover {
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-search-results {
+	margin-top: var(--dcc-spacing-sm);
+}
+
+/* The results are unbounded; inside the (sticky) header they must scroll themselves rather
+   than grow the header past the viewport. They hold links, so the region is reachable by keyboard. */
+.dcc-guidance-header .dcc-search-results {
+	max-block-size: min(50vh, 24rem);
+	overflow-y: auto;
+}
+
+.dcc-search-results-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.dcc-search-result-item {
+	padding: var(--dcc-spacing-sm);
+	border-bottom: 1px solid var(--dcc-border-light);
+}
+
+.dcc-search-result-item:last-child {
+	border-bottom: none;
+}
+
+.dcc-search-result-link {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dcc-spacing-sm);
+	align-items: baseline;
+	text-decoration: none;
+	font-weight: 500;
+}
+
+.dcc-search-result-week {
+	font-size: 0.8em;
+	color: var(--dcc-text-inverse);
+	background: var(--dcc-primary);
+	padding: 2px var(--dcc-spacing-xs);
+	border-radius: var(--dcc-radius-sm);
+	white-space: nowrap;
+}
+
+.dcc-search-result-subject {
+	color: var(--dcc-primary);
+}
+
+.dcc-search-result-course {
+	font-size: 0.8em;
+	color: var(--dcc-text-secondary);
+	background: var(--dcc-bg-secondary);
+	padding: 2px var(--dcc-spacing-xs);
+	border-radius: var(--dcc-radius-sm);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dcc-search-result-link:hover .dcc-search-result-subject {
+	text-decoration: underline;
+}
+
+.dcc-search-result-snippet {
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary);
+	margin: var(--dcc-spacing-2xs) 0 0;
+}
+
+.dcc-search-loading,
+.dcc-search-empty,
+.dcc-search-error {
+	font-size: 0.9em;
+	color: var(--dcc-text-secondary);
+	padding: var(--dcc-spacing-xs) 0;
+}
+
+/* Loading pulses (motion only when the user has not asked for less). */
+@media (prefers-reduced-motion: no-preference) {
+
+	.dcc-search-loading {
+		animation: dccPulse 1.2s ease-in-out infinite;
+	}
+
+	@keyframes dccPulse {
+
+		0%,
+		100% {
+			opacity: 1;
+		}
+
+		50% {
+			opacity: 0.55;
+		}
+	}
+}
+
+/* Error text uses the text-role token (6.31:1 light, 8.24:1 dark) and a leading "!" so the
+   state is not carried by colour alone. */
+.dcc-search-error {
+	color: var(--dcc-error-text);
+}
+
+.dcc-search-error::before {
+	content: "! ";
+	font-weight: 700;
+}
+
+/* ==========================================================================
+	Navigation controls for switching between course weeks
+	========================================================================== */
+
+.dcc-week-navigation {
+	display: flex;
+	flex-direction: column;
+	gap: var(--dcc-spacing-xs);
+	padding: var(--dcc-spacing-sm);
+	background: var(--dcc-bg-secondary);
+	border-radius: var(--dcc-radius-lg);
+	margin-bottom: var(--dcc-spacing-lg);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-week-navigation {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--dcc-spacing-md);
+		padding: var(--dcc-spacing-md) var(--dcc-spacing-lg);
+	}
+}
+
+.dcc-nav-button {
+	display: inline-flex;
+	align-items: center;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
+	background: var(--dcc-primary);
+	color: var(--dcc-text-inverse);
+	text-decoration: none;
+	border-radius: var(--dcc-radius-md);
+	font-weight: 500;
+	transition: background 0.2s ease;
+}
+
+.dcc-nav-button:hover {
+	background: var(--dcc-primary-hover);
+	color: var(--dcc-text-inverse);
+}
+
+.dcc-nav-button:focus-visible {
+	background: var(--dcc-primary-hover);
+	color: var(--dcc-text-inverse);
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 2px;
+}
+
+/* UXR-10: the student/all-courses week-nav prev/next controls previously inherited the
+   solid primary-blue fill above, making them the single most saturated element on the
+   page — competing with the week's guidance content, the actual focal point. Demoted to
+   the same lighter, ghost/link weight the trainer view's own nav already uses (its
+   .dcc-trainer-header .dcc-nav-button override, below) — transparent surface,
+   brand-coloured text and a soft brand-tinted border; still clearly interactive via
+   colour + border + hover fill, just no longer the loudest thing on the screen. Scoped to
+   the student contexts only so the trainer's own (already-demoted) nav is untouched. */
+.dcc-student-guidance .dcc-nav-button,
+.dcc-guidance-header .dcc-nav-button {
+	background: transparent;
+	color: var(--dcc-primary);
+	border: 1px solid var(--dcc-border-primary-soft);
+}
+
+.dcc-student-guidance .dcc-nav-button:hover,
+.dcc-guidance-header .dcc-nav-button:hover {
+	background: var(--dcc-primary-light);
+	color: var(--dcc-primary-hover);
+	border-color: var(--dcc-primary);
+}
+
+.dcc-student-guidance .dcc-nav-button:focus-visible,
+.dcc-guidance-header .dcc-nav-button:focus-visible {
+	background: var(--dcc-primary-light);
+	color: var(--dcc-primary-hover);
+}
+
+.dcc-nav-current {
+	font-weight: 600;
+	color: var(--dcc-text-primary);
+	font-size: 1.1em;
+}
+
+.dcc-nav-viewing {
+	font-weight: 500;
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-nav-viewing a {
+	color: var(--dcc-primary);
+	text-decoration: underline;
+	font-weight: 600;
+}
+
+.dcc-nav-viewing a:hover {
+	color: var(--dcc-primary-hover);
+}
+
+/* ==========================================================================
+	Trainer Guidance Shortcode
+	Complete interface for trainers to view and manage weekly guidance
+	========================================================================== */
+
+.dcc-trainer-guidance {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-surface-sm);
+}
+
+/* No overflow clip: it cut off any content wider than the card at narrow widths (WCAG 1.4.10
+   reflow). The first and last children carry the card's rounded corners instead, so the
+   header gradient and the last week's tinted background still follow the curve. */
+.dcc-trainer-guidance > :first-child {
+	border-start-start-radius: inherit;
+	border-start-end-radius: inherit;
+}
+
+.dcc-trainer-guidance > :last-child {
+	border-end-start-radius: inherit;
+	border-end-end-radius: inherit;
+}
+
+/* The card is bordered but unpadded, so its body sections would sit flush against the border
+   while the header runs full-bleed. Give the body the student card's inline spacing; the header,
+   a notice (a box of its own) and the modal <dialog> keep their own. */
+.dcc-trainer-guidance > :not(.dcc-trainer-header, .dcc-notice, dialog) {
+	padding-inline: var(--dcc-spacing-md);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-trainer-guidance {
+		border-radius: var(--dcc-radius-xl);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-trainer-guidance {
+		box-shadow: var(--dcc-shadow-surface-lg);
+	}
+}
+
+.dcc-trainer-header {
+	background: linear-gradient(135deg, var(--dcc-trainer-gradient-start) 0%, var(--dcc-trainer-gradient-end) 100%);
+	color: var(--dcc-text-inverse);
+
+	/* Focus ring for every control inside the header. The brand blue (--dcc-primary) is
+	   1.01:1 against the white-15 container over this teal gradient, so rings here are white
+	   (5.24:1 on the white-15 container over #0f5c75, 6.46:1 over #0a4a5f). --dcc-text-inverse is not remapped in dark,
+	   so the ring is identical in both schemes. */
+	--dcc-focus-ring: var(--dcc-text-inverse);
+	padding: var(--dcc-spacing-md) var(--dcc-spacing-sm);
+	border-bottom: none;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-trainer-header {
+		padding: var(--dcc-spacing-lg) var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-trainer-header {
+		padding: var(--dcc-spacing-lg) var(--dcc-spacing-xl);
+	}
+}
+
+.dcc-trainer-header h2 {
+	margin: 0 0 var(--dcc-spacing-xs) 0;
+	color: var(--dcc-text-inverse);
+	font-size: var(--dcc-text-xl);
+	font-weight: 600;
+}
+
+.dcc-trainer-header .dcc-course-name {
+	margin: 0 0 var(--dcc-spacing-xs) 0;
+	opacity: 0.95;
+	font-size: 1.1em;
+
+	/* An h2 when the page title is suppressed (heading="false"): keep the plain-line look, not
+	   the title's weight from .dcc-trainer-header h2 above. */
+	font-weight: inherit;
+	line-height: inherit;
+}
+
+/* The same name as an h2 (heading="false") takes the xl heading step, so it is never smaller than
+   the lg h3s below it (D0037). The p form above stays the 1.1em plain line. */
+.dcc-trainer-header h2.dcc-course-name {
+	font-size: var(--dcc-text-xl);
+}
+
+.dcc-trainer-header .dcc-back-button {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 24px;
+	margin: var(--dcc-spacing-sm) 0;
+	padding: 0;
+
+	/* An underlined text link, not a pill: white on the teal gradient is 7.48-9.73:1
+	   (#0f5c75 / #0a4a5f). The underline is the non-colour link cue, and the 24px minimum
+	   block size keeps the target at WCAG 2.5.8. The nav and view toggle stay the pill group. */
+	color: var(--dcc-text-inverse);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+	font-size: 0.9em;
+}
+
+.dcc-trainer-header .dcc-back-button:hover {
+	text-decoration-thickness: 2px;
+}
+
+.dcc-trainer-header .dcc-back-button:focus-visible {
+	text-decoration-thickness: 2px;
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 2px;
+}
+
+.dcc-trainer-header .dcc-current-week-indicator {
+	margin: 0;
+
+	/* Full-opacity white for body text on the gradient. White on the brand-teal gradient
+	   (#0f5c75 → #0a4a5f) is ≈ 7.5–9.7:1, clearing WCAG 1.4.3 with margin. (CSS-L-3) */
+	font-size: 0.95em;
+}
+
+/* View Mode Toggle */
+.dcc-view-mode-toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	margin-top: var(--dcc-spacing-md);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	background: var(--dcc-overlay-white-15);
+	border-radius: var(--dcc-radius-lg);
+	flex-wrap: wrap;
+}
+
+.dcc-toggle-label {
+	color: var(--dcc-text-inverse);
+	font-weight: 600;
+	font-size: 0.9em;
+	flex-basis: 100%;
+	margin-bottom: var(--dcc-spacing-xs);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-toggle-label {
+		flex-basis: auto;
+		margin-bottom: 0;
+	}
+}
+
+.dcc-view-toggle-btn {
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
+
+	/* Segmented control: an unselected pill is an outline on the header (no fill), so the
+	   selected pill's solid white fill is the one filled shape (6:1+ against the container
+	   over the teal; WCAG 1.4.11). White text and a 1px white edge on the white-15 container
+	   over #0f5c75 are 5.24:1 (6.46:1 over #0a4a5f). --dcc-text-inverse is the header's own
+	   ink, so the pill follows it in paper mode too. The border is on every state so the
+	   pills do not shift when the selection moves. */
+	background: transparent;
+	color: var(--dcc-text-inverse);
+	text-decoration: none;
+	border: 1px solid var(--dcc-text-inverse);
+	border-radius: var(--dcc-radius-md);
+	font-weight: 500;
+	font-size: 0.9em;
+	transition: var(--dcc-transition-interactive);
+	flex: 1;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-view-toggle-btn {
+		padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
+		flex: initial;
+	}
+}
+
+.dcc-view-toggle-btn:hover {
+	background: var(--dcc-overlay-white-15);
+	color: var(--dcc-text-inverse);
+}
+
+/* Current view: solid white fill with accent text (teal #0f5c75, 7.48:1 on white; the header
+   resets --dcc-bg-primary to white in dark) plus an inset 3px accent bar as a shape cue.
+   Keyed on aria-current (emitted by NavigationRenderer); the class stays for the e2e spec. */
+.dcc-view-toggle-btn[aria-current="true"],
+.dcc-view-toggle-btn.dcc-view-active {
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-trainer-accent); /* teal #0f5c75 ≈ 7.5:1 on white (A11Y-1) */
+	border-color: var(--dcc-bg-primary);
+	font-weight: 600;
+	box-shadow: inset 0 -3px 0 var(--dcc-trainer-accent), var(--dcc-shadow-sm);
+}
+
+/* ==========================================================================
+	Week Container & State Modifiers
+	Week containers with state-based styling (current, past, future, locked)
+	Note: State classes are set by PHP templates and should not be renamed
+	========================================================================== */
+
+/* Week Container Styles */
+.dcc-week-container {
+	padding: var(--dcc-spacing-sm);
+	border-bottom: 1px solid var(--dcc-border-default-alpha);
+	transition: background 0.2s ease;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-week-container {
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-week-container {
+		padding: var(--dcc-spacing-lg) var(--dcc-spacing-xl);
+	}
+}
+
+.dcc-week-container:last-child {
+	border-bottom: none;
+}
+
+.dcc-current-week {
+	background: var(--dcc-info-bg);
+}
+
+.dcc-past-week {
+	background: var(--dcc-bg-tertiary);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-future-week {
+	background: var(--dcc-bg-secondary);
+}
+
+.dcc-week-locked {
+	background: var(--dcc-bg-secondary);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-week-heading {
+	margin: 0 0 var(--dcc-spacing-md) 0;
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-sm);
+	flex-wrap: wrap;
+	font-size: var(--dcc-text-lg);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-trainer-header .dcc-week-navigation {
+	background: var(--dcc-overlay-white-15);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	border-radius: var(--dcc-radius-lg);
+}
+
+.dcc-trainer-header .dcc-nav-button {
+	background: var(--dcc-overlay-white-90);
+	color: var(--dcc-trainer-accent); /* teal #0f5c75 ≈ 7.5:1 on near-white (A11Y-1) */
+}
+
+.dcc-trainer-header .dcc-nav-button:hover,
+.dcc-trainer-header .dcc-nav-button:focus-visible {
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-trainer-accent);
+}
+
+.dcc-trainer-header .dcc-nav-current,
+.dcc-trainer-header .dcc-nav-viewing {
+	color: var(--dcc-text-inverse);
+	font-weight: 600;
+}
+
+.dcc-trainer-header .dcc-nav-viewing a {
+	color: var(--dcc-text-inverse);
+	text-decoration: underline;
+}
+
+.dcc-audience-section {
+	padding: var(--dcc-spacing-lg) 0;
+	margin-bottom: var(--dcc-spacing-md);
+}
+
+.dcc-audience-section:last-child {
+	margin-bottom: 0;
+}
+
+.dcc-audience-section h3,
+.dcc-audience-section h4 {
+	margin: 0 0 var(--dcc-spacing-xs) 0;
+	font-size: var(--dcc-text-lg);
+	font-weight: 600;
+}
+
+.dcc-student-section h3,
+.dcc-student-section h4 {
+	color: var(--dcc-primary);
+}
+
+.dcc-trainer-section {
+	background: transparent;
+}
+
+.dcc-trainer-section h3,
+.dcc-trainer-section h4 {
+	color: var(--dcc-trainer-heading);
+}
+
+.dcc-section-description {
+	margin: 0 0 var(--dcc-spacing-lg) 0;
+
+	/* #646970 is 5.25:1 on #f9f9f9 and 5.08:1 on #f0f6fc but only 4.04:1 on #dcdcde; the on-tinted
+	   variant #50545a is 7.24:1 on #f9f9f9 and 7.00:1 on #f0f6fc, so it holds on every tint. */
+	color: var(--dcc-text-secondary-on-tinted);
+	font-size: 0.95em;
+	font-style: italic;
+}
+
+/* Note: .dcc-notice styles moved to components/notices.css */
+
+/* Note: Edit Suggestion Modal styles moved to components/modals.css */
+
+/* ==========================================================================
+	Forms & Inputs
+	Form controls for editing guidance content
+	========================================================================== */
+
+.dcc-form-group {
+	margin-bottom: var(--dcc-spacing-lg);
+}
+
+.dcc-form-group label {
+	display: block;
+	margin-bottom: var(--dcc-spacing-xs);
+	font-weight: 600;
+}
+
+.dcc-input-full,
+.dcc-textarea-full {
+	width: 100%;
+	padding: var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border-control);
+	border-radius: var(--dcc-radius-md);
+	font-size: 0.875rem;
+	font-family: inherit;
+
+	/* Tokenised surface — see .dcc-search-input (dark-scheme consistency). */
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-textarea-full {
+	resize: vertical;
+	min-height: 100px;
+}
+
+/* Note: .dcc-modal-footer moved to components/modals.css */
+
+/* ==========================================================================
+	Prompt Cards & Badges
+	Individual prompt display with course badges
+	========================================================================== */
+
+/* The edit control follows the prompt body, in the card's own footer (2E-016), so the trainer
+   reads the guidance before the action. A column keeps the lock reason directly under its
+   disabled button. */
+.dcc-prompt__actions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	margin-block-start: var(--dcc-spacing-sm);
+}
+
+.dcc-suggest-edit-btn {
+	font-size: 0.75rem;
+	padding: var(--dcc-spacing-2xs) var(--dcc-spacing-sm);
+}
+
+/* UXR-09: the lock reason (PromptRenderer.php) was rendering at body-copy weight
+   with no rule of its own, reading as part of the guidance content rather than as
+   control-state microcopy explaining the disabled button just above it. Muted, smaller,
+   and pulled tight underneath the button so the two read as one bound unit. */
+.dcc-edit-locked-reason {
+	display: block;
+	margin-block-start: var(--dcc-spacing-xs);
+	font-size: 0.875em;
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-nav-button:focus-visible,
+.dcc-suggest-edit-btn:focus-visible,
+.dcc-history-summary:focus-visible {
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 2px;
+}
+
+
+.dcc-prompt header {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--dcc-spacing-xs);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-prompt header {
+		flex-direction: row;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+}
+
+/* === Frontend display utility (JS-toggled) ===
+   .dcc-is-hidden is the frontend counterpart of the utility-layer .dcc-hidden
+   (utilities/display.css) — added/removed by dom.js show()/hide(). The frontend entry does
+   NOT import the utility layer (only admin.css does), so this display utility must live here.
+   The `!important` is intentional and sanctioned for the same reason display.css sanctions it:
+   a display utility must beat component `display` rules. Do NOT drop it (CSS-L-5).
+   Debt (cross-domain): dom.js could standardise on one hidden class so this and .dcc-hidden
+   don't duplicate — a JS-pass follow-up, not done here. */
+.dcc-is-hidden {
+	display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-history-group,
+	.dcc-course-item,
+	.dcc-course-item::after,
+	.dcc-nav-button,
+	.dcc-suggest-edit-btn {
+		transition: none !important;
+	}
+
+	.dcc-progress-bar__fill {
+		transition: none;
+	}
+
+	.dcc-nav-button:hover,
+	.dcc-suggest-edit-btn:hover {
+		transform: none !important;
+	}
+}
+
+/* Focus visible utilities.
+   The :where() list is zero-specificity, so the rule is (0,2,0) and the host theme's own
+   input:focus outline reset cannot hide the indicator inside a plugin dialog. */
+.dcc-dialog :where(button, a, input, select, textarea, [tabindex]):focus-visible,
+.dcc-view-toggle-btn:focus-visible {
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 2px;
+}
+
+/* ==========================================================================
+	Forced Colors (Windows High Contrast Mode)
+	========================================================================== */
+
+@media (forced-colors: active) {
+
+	.dcc-dialog :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+		outline-color: Highlight;
+	}
+
+	.dcc-search-input:focus,
+	.dcc-search-input:focus-visible {
+		outline: 3px solid ButtonText;
+	}
+
+	/* Current view: the accent bar and fill are author colours that forced-colors would
+	   flatten, so state is carried by the system selection pair. */
+	.dcc-view-toggle-btn[aria-current="true"],
+	.dcc-view-toggle-btn.dcc-view-active {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
+	}
+
+	/* Week-state semantics are carried by background tint alone (the .dcc-current/past/future/
+	   locked-week rules), which forced-colors strips to Canvas — without a border the four
+	   states collapse to one surface. Bound every container and emphasise the current week with
+	   a Highlight edge; the template's text label carries the precise state (CSS-L-4). (CSS-M-4) */
+	.dcc-current-week,
+	.dcc-past-week,
+	.dcc-future-week,
+	.dcc-week-locked {
+		border: 1px solid CanvasText;
+	}
+
+	.dcc-current-week {
+		border-inline-start: 4px solid Highlight;
+	}
+
+	/* Progress fill vs track is pure background colour — indistinguishable in forced-colors.
+	   Keep an explicit Highlight fill against a CanvasText-bordered track. (CSS-M-4) */
+	.dcc-progress-bar__track {
+		border: 1px solid CanvasText;
+	}
+
+	.dcc-progress-bar__fill {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+
+	/* Status pills: pin border + text to system colours so active/inactive stay legible. (CSS-M-4) */
+	.dcc-course-status--active,
+	.dcc-course-status--upcoming,
+	.dcc-course-status--inactive {
+		border: 1px solid CanvasText;
+		color: CanvasText;
+	}
+}
+
+/* ==========================================================================
+	Course Selector View (Trainer)
+	========================================================================== */
+
+.dcc-course-selector-view {
+
+	/* Inline padding of the selector's children: --dcc-spacing-sm on a phone, 28px from 640px. */
+	--dcc-selector-inline: var(--dcc-spacing-sm);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-selector-view {
+		--dcc-selector-inline: var(--dcc-spacing-28);
+	}
+}
+
+.dcc-course-selector-view h2 {
+	margin: 0 0 var(--dcc-spacing-sm) 0;
+	padding: var(--dcc-spacing-lg) var(--dcc-selector-inline) 0;
+	color: var(--dcc-text-primary);
+	font-size: var(--dcc-text-2xl);
+}
+
+.dcc-course-selector-view > p {
+	margin: 0 0 var(--dcc-spacing-lg) 0;
+	padding: 0 var(--dcc-selector-inline);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-course-list {
+	display: grid;
+	grid-template-columns: 1fr;
+	gap: var(--dcc-spacing-md);
+	padding: var(--dcc-spacing-lg) var(--dcc-selector-inline) var(--dcc-spacing-28);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-course-list {
+		grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+		gap: var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-course-list {
+		grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+	}
+}
+
+.dcc-course-item {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-lg);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-surface-sm);
+	position: relative;
+}
+
+/* Hover elevation on a pseudo-element, animated by opacity only (see .dcc-course-card::after). */
+.dcc-course-item::after {
+	content: "";
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	box-shadow: var(--dcc-shadow-surface-hover);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease;
+}
+
+.dcc-course-item:hover::after {
+	opacity: 1;
+}
+
+.dcc-course-item h3 {
+	margin: 0 0 var(--dcc-spacing-sm) 0;
+	font-size: var(--dcc-text-lg);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-course-item .dcc-course-status {
+	margin: 0 0 var(--dcc-spacing-md) 0;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+	border-radius: 999px;
+	font-size: 0.85em;
+	font-weight: 500;
+
+	/* A block-level pill: inline, it ran into the View Guidance button on the same line. */
+	display: block;
+	inline-size: fit-content;
+}
+
+.dcc-course-status--active {
+	background: var(--dcc-success-bg);
+
+	/* --dcc-success (#00a32a) = 3.1:1 on #edfaef (fails WCAG 1.4.3) — use success-text token */
+	color: var(--dcc-success-text);
+	border: 1px solid var(--dcc-success);
+}
+
+.dcc-course-status--upcoming {
+	background: var(--dcc-info-bg);
+	color: var(--dcc-info-text);
+	border: 1px solid var(--dcc-info);
+}
+
+.dcc-course-status--inactive {
+	background: var(--dcc-warning-bg);
+
+	/* --dcc-warning-hover (#c29400) = 2.6:1 on #fcf9e8 (fails WCAG 1.4.3) — use warning-text token */
+	color: var(--dcc-warning-text);
+	border: 1px solid var(--dcc-warning);
+}
+
+/* Note: .dcc-course-item .dcc-button styles moved to components/buttons.css */
+
+.dcc-course-item .dcc-button,
+.dcc-course-item.no-timeline .dcc-button {
+	text-decoration-line: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+.dcc-course-item .dcc-button:hover,
+.dcc-course-item .dcc-button:focus-visible,
+.dcc-course-item.no-timeline .dcc-button:hover,
+.dcc-course-item.no-timeline .dcc-button:focus-visible {
+	text-decoration-line: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+.dcc-course-item.no-timeline {
+	opacity: 1;
+	background: var(--dcc-warning-bg);
+}
+
+/* ==========================================================================
+	Year Filter (Trainer Course Selector)
+	========================================================================== */
+
+.dcc-year-filter {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-sm);
+	padding: 0 var(--dcc-selector-inline) var(--dcc-spacing-md);
+}
+
+.dcc-filter-label {
+	font-weight: 500;
+	color: var(--dcc-text-primary);
+	white-space: nowrap;
+}
+
+.dcc-year-select {
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border-control);
+	border-radius: var(--dcc-radius-sm);
+	background: var(--dcc-bg-primary);
+	font-size: 0.95em;
+	color: var(--dcc-text-primary);
+	cursor: pointer;
+	min-width: min(140px, 100%);
+}
+
+.dcc-year-select:focus-visible {
+	outline: 2px solid var(--dcc-focus-ring, var(--dcc-primary));
+	outline-offset: 1px;
+	border-color: var(--dcc-focus-ring, var(--dcc-primary));
+}
+
+/* ==========================================================================
+	Email Preferences Form
+	Purpose: Per-course email opt-in/opt-out toggle via [dhcc_email_prefs]
+	========================================================================== */
+
+/* UXR-03: share the elevated-surface language of .dcc-student-guidance so the
+   two member-facing screens read as one product, not two. Same tokens, same
+   responsive escalation (radius + padding at 640, deeper shadow at 1024). */
+.dcc-email-prefs {
+	max-width: 640px;
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-sm);
+	background: var(--dcc-bg-primary);
+	box-shadow: var(--dcc-shadow-surface-sm);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-email-prefs {
+		border-radius: var(--dcc-radius-xl);
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+@media (min-width: 1024px) {
+
+	.dcc-email-prefs {
+		box-shadow: var(--dcc-shadow-surface-lg);
+	}
+}
+
+.dcc-email-prefs h2 {
+	font-size: var(--dcc-text-xl);
+	line-height: 1.25;
+}
+
+.dcc-email-prefs h3 {
+	margin: 0 0 var(--dcc-spacing-md);
+	font-size: var(--dcc-text-lg);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-email-prefs p {
+	margin: 0 0 var(--dcc-spacing-lg);
+	color: var(--dcc-text-secondary);
+	font-size: 0.95em;
+}
+
+/* RF-14: the notice box already pads itself; the generic paragraph margin above (same specificity as
+   `.dcc-notice p`, loaded later) added a second large gap under its text. Scoped to the prefs page. */
+.dcc-email-prefs .dcc-notice p {
+	margin: 0;
+}
+
+/*
+ * FR-1: the administrator's read-only "Preview as" picker (student and
+ * email-preferences pages). The intro is a paragraph above the picker; the label,
+ * select and button wrap on narrow screens.
+ */
+.dcc-admin-preview__picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-sm);
+	margin: 0 0 var(--dcc-spacing-md);
+}
+
+.dcc-admin-preview__intro {
+	margin: 0 0 var(--dcc-spacing-sm);
+}
+
+/* R-09: the select and the Preview button read as one control row: the same font and block size. */
+.dcc-admin-preview__picker select,
+.dcc-admin-preview__picker .dcc-button {
+	min-block-size: 2.5rem;
+	font-family: inherit;
+	font-size: 0.875rem;
+}
+
+.dcc-admin-preview__picker select {
+	max-width: 100%;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+}
+
+.dcc-admin-preview__banner {
+	margin: 0 0 var(--dcc-spacing-md);
+}
+
+/* S12-02: the rows form a labelled group; reset the fieldset so the layout is unchanged. */
+.dcc-email-prefs-group {
+	min-width: 0;
+	margin: 0 0 var(--dcc-spacing-md);
+	padding: 0;
+	border: 0;
+}
+
+.dcc-email-prefs-group > legend {
+	margin: 0 0 var(--dcc-spacing-sm);
+	padding: 0;
+	color: var(--dcc-text-secondary);
+	font-size: 0.95em;
+}
+
+.dcc-email-pref-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--dcc-spacing-sm);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-sm);
+	margin-bottom: var(--dcc-spacing-xs);
+	background: var(--dcc-bg-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+	.dcc-email-pref-row {
+		transition: background-color 0.15s ease;
+	}
+
+	.dcc-email-pref-row:hover {
+		background: var(--dcc-bg-secondary);
+	}
+}
+
+.dcc-email-pref-label {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--dcc-spacing-sm);
+	cursor: pointer;
+	flex: 1;
+	min-width: 0;
+	font-weight: 500;
+	color: var(--dcc-text-primary);
+}
+
+.dcc-email-pref-label input[type="checkbox"] {
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	cursor: pointer;
+	accent-color: var(--dcc-primary);
+
+	/* Sits on the first line of a wrapped course name: (24px line - 18px box) / 2. */
+	margin-block-start: 0.2em;
+}
+
+/* A long course name wraps instead of truncating (WCAG 1.4.4 / 1.4.10: no information lost). */
+.dcc-email-pref-label span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dcc-email-pref-status {
+	flex-shrink: 0;
+}
+
+/* Autosave is active (JS-marked): the Save row is redundant. Enter can still submit. */
+.dcc-email-prefs-form--enhanced .dcc-email-prefs-actions {
+	display: none;
+}
+
+@media (max-width: 480px) {
+
+	.dcc-email-pref-row {
+		flex-wrap: wrap;
+	}
+}
+
+/* ==========================================================================
+	Linked Lessons Block — rendered in emails and shortcode output (F7)
+	========================================================================== */
+
+.dcc-linked-lessons {
+	margin-top: var(--dcc-spacing-md);
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	background: var(--dcc-bg-secondary);
+	border-inline-start: 3px solid var(--dcc-primary);
+	border-radius: 2px;
+}
+
+.dcc-linked-lessons h4 {
+	margin: 0 0 var(--dcc-spacing-xs);
+	font-size: var(--dcc-text-base);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-linked-lessons ul {
+	margin: 0;
+	padding: 0;
+	padding-inline-start: var(--dcc-spacing-lg);
+	list-style: disc;
+}
+
+.dcc-linked-lessons li {
+	margin: var(--dcc-spacing-2xs) 0;
+	font-size: 0.875rem;
+}
+
+.dcc-linked-lessons a {
+	color: var(--dcc-primary);
+	text-decoration: none;
+}
+
+.dcc-linked-lessons a:hover,
+.dcc-linked-lessons a:focus-visible {
+	text-decoration: underline;
+	color: var(--dcc-primary-hover);
+}
+
+/* Required-field marker for frontend forms (trainer edit suggestions) — R-13 */
+.dcc-required {
+
+	/* Error-coloured TEXT on a light bg → --dcc-error-text (#b32d2d, 6.31:1 on white), not the
+	   --dcc-error fill (#dc3232, 4.62:1 on white, which clears 1.4.3 by only 0.12 for this small asterisk). Was a phantom
+	   token (--dcc-color-danger, undefined → #b32d2e fallback); admin.css .dcc-required now
+	   matches this token so the required marker is one colour everywhere. (CSS-M-1) */
+	color: var(--dcc-error-text);
+	margin-inline-start: 2px;
+}
+
+/* ==========================================================================
+	Dark Mode — Frontend Member-Facing Surfaces (UXR-04; T0019 + D0038, 2026-11-08)
+	The member-facing shortcode roots ([dhcc_student] → .dcc-student-guidance /
+	.dcc-all-courses-guidance, [dhcc_trainer_edit] → .dcc-trainer-guidance,
+	[dhcc_email_prefs] → .dcc-email-prefs) go dark on either of two signals, and the
+	host theme's explicit choice always wins (Jason, 2026-11-08):
+	  1. HOST: the theme declares `data-theme="dark"` on <html> → dark, whatever the
+	     plugin setting says (the UXR-04 trigger, kept by D0039 [EXCEPTION]; 2026-11-08 it
+	     gained the root surface, `color-scheme: dark` and the S1-16 button hues, which the
+	     parity guard requires to match the OS block).
+	  2. OS, OPT-IN: Settings → Appearance → Dark Mode is on (body class
+	     `dcc-dark-mode-enabled`, default OFF on installs and upgrades) AND the device
+	     prefers dark AND the theme has not declared `data-theme="light"`. Screen only:
+	     paper stays light (the print block below needs no extra arm).
+	The two token blocks MUST stay identical — tests/e2e/dark-mode-guards.spec.js
+	compares them declaration by declaration. Admin (WP-native light) is out of scope:
+	only these roots are re-tokened; tokens.css :root (shared with admin) is untouched.
+	Every root paints its own surface (`background`) so a light theme's page background
+	can never sit under light text (T0019 point 3), and `color-scheme: dark` darkens the
+	native form controls inside them.
+	Every redefined token is a tonal derivation of the plugin's own palette (no new brand
+	hues). --dcc-primary, the status "-bg"/"-text" pairs and the button hues also need
+	dark-safe variants: several rules pair a light-mode-only hue directly against these
+	surfaces, and the un-lightened value fails WCAG 1.4.3 once the surface goes dark.
+	Ratios are WCAG relative-luminance checks (same convention as the rest of the file). */
+:root[data-theme="dark"] .dcc-student-guidance,
+:root[data-theme="dark"] .dcc-all-courses-guidance,
+:root[data-theme="dark"] .dcc-trainer-guidance,
+:root[data-theme="dark"] .dcc-email-prefs {
+	--dcc-bg-primary: #1a1f23;
+	--dcc-bg-secondary: #23292d;
+	--dcc-bg-tertiary: #2b3237;
+	--dcc-text-primary: #eef1f3;
+	--dcc-text-secondary: #b9c1c7;
+	--dcc-text-secondary-on-tinted: #c5cdd1;
+	--dcc-text-light: #8b939a;
+	--dcc-border: rgba(255, 255, 255, 0.18);
+	--dcc-border-light: rgba(255, 255, 255, 0.12);
+	--dcc-border-subtle-alpha: rgba(255, 255, 255, 0.06);
+	--dcc-border-default-alpha: rgba(255, 255, 255, 0.12);
+	--dcc-border-strong-alpha: rgba(255, 255, 255, 0.4);
+
+	/* Control edge: white at .45 over the dark field surface = 4.41:1 on #1a1f23,
+	   4.19:1 on #23292d, 3.94:1 on #2b3237 (>= 3:1, WCAG 1.4.11). */
+	--dcc-border-control: rgba(255, 255, 255, 0.45);
+	--dcc-primary: #6cb6ef;
+	--dcc-primary-hover: #8fc9f5;
+	--dcc-primary-light: rgba(108, 182, 239, 0.16);
+
+	/* RF-19: the course badge sits on --dcc-primary-light inside a prompt tinted --dcc-info-bg; the two
+	   translucent tints stack to rgb(41,70,94), where --dcc-primary #6cb6ef is only 4.48:1. The badge
+	   reads its own token: #8fc9f5 (the existing hover lightening, no new hue) = 5.5:1 on the stacked chip. */
+	--dcc-course-badge-text: #8fc9f5;
+
+	/* Heading ink must lighten with the surface: #0f5c75 is 2.22:1 on #1a1f23.
+	   #4aa8cb is 6.13:1 — a tonal lightening of the same teal, no new hue. */
+	--dcc-trainer-heading: #4aa8cb;
+	--dcc-info-bg: rgba(34, 113, 177, 0.22);
+	--dcc-info-text: #8fc7f5;
+	--dcc-success-bg: rgba(0, 163, 42, 0.2);
+	--dcc-success-text: #7ed99a;
+	--dcc-warning-bg: rgba(219, 166, 23, 0.2);
+	--dcc-warning-text: #f0cf6e;
+	--dcc-error-bg: rgba(220, 50, 50, 0.22);
+	--dcc-error-text: #ff9b9b;
+	--dcc-error: #ff6b6b;
+
+	/* S1-16 / OOS-002: the ghost, danger and link button variants read these two hues,
+	   which had no dark counterpart (3.21:1 and 2.95:1 on #1a1f23). Tonal lightenings:
+	   info #6cb6ef = 7.57:1 on #1a1f23, 6.71 on #23292d, 5.93 on #2b3237 (ghost text +
+	   border); error-hover #ff8a8a = 7.32:1 as link-hover text on #1a1f23, and #1a1f23
+	   text on it = 7.32:1 (danger hover fill; base fill #ff6b6b = 5.99:1). */
+	--dcc-info: #6cb6ef;
+	--dcc-error-hover: #ff8a8a;
+	color-scheme: dark;
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
+}
+
+:root[data-theme="dark"] .dcc-trainer-header {
+	--dcc-bg-primary: #fff;
+}
+
+:root[data-theme="dark"] .dcc-search-result-week {
+	color: var(--dcc-bg-primary);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-student-guidance,
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-all-courses-guidance,
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-trainer-guidance,
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-email-prefs {
+		--dcc-bg-primary: #1a1f23;
+		--dcc-bg-secondary: #23292d;
+		--dcc-bg-tertiary: #2b3237;
+		--dcc-text-primary: #eef1f3;
+		--dcc-text-secondary: #b9c1c7;
+		--dcc-text-secondary-on-tinted: #c5cdd1;
+		--dcc-text-light: #8b939a;
+		--dcc-border: rgba(255, 255, 255, 0.18);
+		--dcc-border-light: rgba(255, 255, 255, 0.12);
+		--dcc-border-subtle-alpha: rgba(255, 255, 255, 0.06);
+		--dcc-border-default-alpha: rgba(255, 255, 255, 0.12);
+		--dcc-border-strong-alpha: rgba(255, 255, 255, 0.4);
+
+		/* Control edge: white at .45 over the dark field surface = 4.41:1 on #1a1f23,
+		   4.19:1 on #23292d, 3.94:1 on #2b3237 (>= 3:1, WCAG 1.4.11). */
+		--dcc-border-control: rgba(255, 255, 255, 0.45);
+		--dcc-primary: #6cb6ef;
+		--dcc-primary-hover: #8fc9f5;
+		--dcc-primary-light: rgba(108, 182, 239, 0.16);
+
+		/* RF-19: see the host-theme block above (the two token blocks stay identical). */
+		--dcc-course-badge-text: #8fc9f5;
+
+		/* Heading ink must lighten with the surface: #0f5c75 is 2.22:1 on #1a1f23.
+		   #4aa8cb is 6.13:1 — a tonal lightening of the same teal, no new hue. */
+		--dcc-trainer-heading: #4aa8cb;
+		--dcc-info-bg: rgba(34, 113, 177, 0.22);
+		--dcc-info-text: #8fc7f5;
+		--dcc-success-bg: rgba(0, 163, 42, 0.2);
+		--dcc-success-text: #7ed99a;
+		--dcc-warning-bg: rgba(219, 166, 23, 0.2);
+		--dcc-warning-text: #f0cf6e;
+		--dcc-error-bg: rgba(220, 50, 50, 0.22);
+		--dcc-error-text: #ff9b9b;
+		--dcc-error: #ff6b6b;
+
+		/* S1-16 / OOS-002: the ghost, danger and link button variants read these two hues,
+		   which had no dark counterpart (3.21:1 and 2.95:1 on #1a1f23). Tonal lightenings:
+		   info #6cb6ef = 7.57:1 on #1a1f23, 6.71 on #23292d, 5.93 on #2b3237 (ghost text +
+		   border); error-hover #ff8a8a = 7.32:1 as link-hover text on #1a1f23, and #1a1f23
+		   text on it = 7.32:1 (danger hover fill; base fill #ff6b6b = 5.99:1). */
+		--dcc-info: #6cb6ef;
+		--dcc-error-hover: #ff8a8a;
+		color-scheme: dark;
+		background: var(--dcc-bg-primary);
+		color: var(--dcc-text-primary);
+	}
+
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-trainer-header {
+		--dcc-bg-primary: #fff;
+	}
+
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-search-result-week {
+		color: var(--dcc-bg-primary);
+	}
+}
+
+/* Print: the student guidance view is a plausible print/PDF target (README backlog A4).
+   Hide interactive chrome, de-stick the header, and force legible body text regardless of the
+   host theme's print rendering. (CSS-L-6)
+   This block sits AFTER the dark-scheme block on purpose: paper is white, so under a dark host
+   theme the light tokens are re-declared on the same roots at the dark block's own specificity
+   (:root[data-theme="dark"] .root, 0,3,0) and win by source order; a screen-dark page no longer
+   prints light-on-white. Notices, email prefs and the cards read these tokens, so they follow.
+   Ratios on white: text #1d2327 15.89:1, secondary #646970 5.53:1, primary #0073aa 5.21:1,
+   heading #0f5c75 7.48:1; each status text is checked against its own tint in the report. */
+@media print {
+
+	.dcc-student-guidance,
+	.dcc-all-courses-guidance,
+	.dcc-trainer-guidance,
+	.dcc-email-prefs,
+	:root[data-theme="dark"] .dcc-student-guidance,
+	:root[data-theme="dark"] .dcc-all-courses-guidance,
+	:root[data-theme="dark"] .dcc-trainer-guidance,
+	:root[data-theme="dark"] .dcc-email-prefs {
+		--dcc-bg-primary: #fff;
+		--dcc-bg-secondary: #f9f9f9;
+		--dcc-bg-tertiary: #f0f0f1;
+		--dcc-text-primary: #1d2327;
+		--dcc-text-secondary: #646970;
+		--dcc-text-secondary-on-tinted: #50545a;
+		--dcc-text-light: #6a6f76;
+		--dcc-border: #dcdcde;
+		--dcc-border-light: #e5e5e5;
+		--dcc-border-subtle-alpha: rgba(0, 0, 0, 0.05);
+		--dcc-border-default-alpha: rgba(0, 0, 0, 0.08);
+		--dcc-border-strong-alpha: rgba(0, 0, 0, 0.15);
+		--dcc-border-control: #8c8f94;
+		--dcc-primary: #0073aa;
+		--dcc-primary-hover: #005a87;
+		--dcc-primary-light: #e7f3ff;
+		--dcc-course-badge-text: #0073aa; /* RF-19: paper is light, so the badge falls back to the light primary. */
+		--dcc-trainer-heading: #0f5c75;
+		--dcc-info-bg: #f0f6fc;
+		--dcc-info-text: #135e96;
+		--dcc-success-bg: #edfaef;
+		--dcc-success-text: #0f7032;
+		--dcc-warning-bg: #fcf9e8;
+		--dcc-warning-text: #8a6900;
+		--dcc-error-bg: #fef7f7;
+		--dcc-error-text: #b32d2d;
+		--dcc-error: #dc3232;
+		--dcc-info: #2271b1;
+		--dcc-error-hover: #c32d2d;
+		color-scheme: light;
+		color: var(--dcc-text-primary);
+	}
+
+	/* The trainer header is white text on a gradient; paper drops the gradient, so the text
+	   must turn black (white on white otherwise). Its controls are interactive chrome. */
+	.dcc-trainer-header {
+		--dcc-text-inverse: #000;
+		background: none;
+		color: #000;
+	}
+
+	.dcc-trainer-header .dcc-back-button,
+	.dcc-search-wrapper,
+	.dcc-week-navigation,
+	.dcc-view-mode-toggle,
+	.dcc-progress-bar,
+	.dcc-prompt__actions,
+	.dcc-suggest-edit-btn {
+		display: none;
+	}
+
+	.dcc-guidance-header {
+		position: static;
+	}
+
+	.dcc-week-container,
+	.dcc-prompt-body__content,
+	.dcc-prompt-body__subject {
+		color: #000;
+		background: transparent;
+	}
+
+	/* Expand attachment link targets so printed guidance keeps its references. */
+	.dcc-prompt-body__content a::after {
+		content: " (" attr(href) ")";
+		font-size: 0.85em;
+		word-break: break-all;
+	}
+}

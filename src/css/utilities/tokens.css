@@ -1,0 +1,158 @@
+/* ==========================================================================
+	Design Tokens
+	Purpose: Shared token source for admin and frontend entry styles
+	========================================================================== */
+
+:root {
+
+	/* Primary Colors */
+	--dcc-primary: #0073aa;
+	--dcc-primary-hover: #005a87;
+	--dcc-primary-light: #e7f3ff;
+
+	/* Text Colors */
+	--dcc-text-primary: #1d2327;
+	--dcc-text-secondary: #646970;
+
+	/* Use on tinted/tertiary backgrounds: #646970 is 4.04:1 on #dcdcde (fails WCAG 1.4.3), and 4.86:1 on #f0f0f1 / 5.25:1 on #f9f9f9; #50545a is 6.69:1 on #f0f0f1 */
+	--dcc-text-secondary-on-tinted: #50545a;
+
+	/* 5.06:1 on #fff — de-emphasised text incl. the frontend search-clear button */
+	--dcc-text-light: #6a6f76;
+	--dcc-text-inverse: #fff;
+
+	/* Background Colors */
+	--dcc-bg-primary: #fff;
+	--dcc-bg-secondary: #f9f9f9;
+	--dcc-bg-tertiary: #f0f0f1;
+
+	/* Border Colors */
+	--dcc-border: #dcdcde;
+	--dcc-border-light: #e5e5e5;
+
+	/* Form-control edge (WCAG 1.4.11 non-text contrast): #8c8f94 = 3.24:1 on #fff and
+	   3.08:1 on #f9f9f9. Dividers keep --dcc-border / --dcc-border-light. */
+	--dcc-border-control: #8c8f94;
+
+	/* Reusable Alpha Borders (Wave B) */
+	--dcc-border-subtle-alpha: rgba(0, 0, 0, 0.05);
+	--dcc-border-default-alpha: rgba(0, 0, 0, 0.08);
+	--dcc-border-strong-alpha: rgba(0, 0, 0, 0.15);
+	--dcc-border-primary-soft: rgba(0, 115, 170, 0.2);
+	--dcc-border-success-soft: rgba(0, 163, 42, 0.2);
+	--dcc-border-warning-soft: rgba(219, 166, 23, 0.2);
+	--dcc-border-error-soft: rgba(220, 50, 50, 0.2);
+	--dcc-focus-ring-primary: rgba(0, 115, 170, 0.25);
+
+	/* Status Colors */
+	--dcc-success: #00a32a;
+	--dcc-success-bg: #edfaef;
+
+	/* Use for success-coloured text on light/tinted backgrounds; #00a32a is 3.11:1 on #edfaef and 3.35:1 on #fff (fails WCAG 1.4.3) */
+	--dcc-success-text: #0f7032;
+	--dcc-error: #dc3232;
+	--dcc-error-hover: #c32d2d;
+	--dcc-error-light: #e65054;
+	--dcc-error-bg: #fef7f7;
+
+	/* Use for error-coloured text on light/tinted backgrounds; #dc3232 is 4.37:1 on #fef7f7 (fails WCAG 1.4.3); #b32d2d is 5.96:1 */
+	--dcc-error-text: #b32d2d;
+	--dcc-warning: #dba617;
+	--dcc-warning-bg: #fcf9e8;
+
+	/* Use for warning-coloured text on light backgrounds; #dba617 is 2.22:1 on #fff and 2.09:1 on #fcf9e8 (fails WCAG 1.4.3); #8a6900 is 4.84:1 on #fcf9e8 */
+	--dcc-warning-text: #8a6900;
+	--dcc-info: #2271b1;
+	--dcc-info-bg: #f0f6fc;
+
+	/* Use for info-coloured text on light/tinted backgrounds; ensures >=4.5:1 at small sizes */
+	--dcc-info-text: #135e96;
+	--dcc-accent: #1d8cf8;
+
+	/* Trainer Theme — brand teal axis. Was a generic indigo→violet "AI" gradient, a
+	   generic "AI" colour that clashed with the plugin's teal/cyan identity (see AI-Slop
+	   design review 2026-06-20). White on #0f5c75 ≈ 7.5:1 and on #0a4a5f ≈ 9.7:1, so white
+	   text clears WCAG 1.4.3 across the whole gradient with margin — no per-element contrast
+	   workarounds needed. --dcc-trainer-accent (#0f5c75) = 7.48:1 on #fff (7.10:1 on #f9f9f9) for button
+	   text. Equals the plugin primary teal by design (one trainer colour). (CSS-L-3) */
+	--dcc-trainer-gradient-start: #0f5c75;
+	--dcc-trainer-gradient-end: #0a4a5f;
+	--dcc-trainer-accent: #0f5c75;
+
+	/* Trainer heading INK. Same light value as the gradient start, but a distinct
+	   token because it is text on the page surface, not a gradient stop — so it needs
+	   a dark-mode variant while the gradient (always dark, always white-on-it) does
+	   not. .dcc-course-selector-view h2 previously borrowed
+	   --dcc-trainer-gradient-start directly and therefore never got one: #0f5c75 on
+	   the dark surface #1a1f23 is 2.22:1, failing WCAG 1.4.3 (2026-08-26 dark-mode
+	   tier). --dcc-trainer-accent is NOT reused here: it inks the header pills, which
+	   deliberately stay near-white in dark mode, so lightening it would break them. */
+	--dcc-trainer-heading: #0f5c75;
+
+	/* Spacing */
+	--dcc-spacing-2xs: 4px;
+	--dcc-spacing-xs: 8px;
+	--dcc-spacing-sm: 12px;
+	--dcc-spacing-md: 16px;
+	--dcc-spacing-lg: 24px;
+
+	/* Renamed from --dcc-spacing-2xl: the old name implied 2xl > xl but 28px < 32px (xl) */
+	--dcc-spacing-28: 28px;
+	--dcc-spacing-xl: 32px;
+
+	/* Border Radius - Responsive */
+	--dcc-radius-sm: 3px;
+	--dcc-radius-md: 4px;
+	--dcc-radius-lg: 6px;
+	--dcc-radius-xl: 8px;
+
+	/* Shadows - Responsive */
+	--dcc-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
+	--dcc-shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
+	--dcc-shadow-lg: 0 10px 20px rgba(0, 0, 0, 0.15);
+	--dcc-shadow-surface-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+	--dcc-shadow-surface-lg: 0 12px 25px rgba(0, 0, 0, 0.05);
+	--dcc-shadow-surface-hover: 0 4px 12px rgba(0, 0, 0, 0.1);
+	--dcc-shadow-brand-hover: 0 4px 12px rgba(15, 92, 117, 0.3); /* brand teal — was a generic AI-purple glow (AI-Slop review 2026-06-20) */
+	--dcc-shadow-card-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
+	--dcc-shadow-card-md: 0 4px 16px rgba(0, 0, 0, 0.08);
+	--dcc-shadow-card-lg: 0 6px 24px rgba(0, 0, 0, 0.1);
+	--dcc-shadow-card-hover: 0 8px 28px rgba(0, 0, 0, 0.12);
+
+	/* White Alpha Overlays */
+	--dcc-overlay-white-15: rgba(255, 255, 255, 0.15);
+	--dcc-overlay-white-90: rgba(255, 255, 255, 0.9);
+	--dcc-overlay-backdrop-85: rgba(0, 0, 0, 0.85);
+
+	/* Z-index Scale. Dialogs render in the top layer, so no modal z-index token is needed. */
+	--dcc-z-sticky: 200;
+
+	/* CSS-6: sits above the WP admin chrome (admin bar 99999). Used by the full-screen
+	   weekly-prompt modal and the skip link so they clear wp-admin's own stacking. */
+	--dcc-z-above-wp-chrome: 100000;
+
+	/* Transitions — property-specific to avoid triggering layout recalculation */
+	--dcc-transition-interactive: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+
+	/* Fixed type sizes. --dcc-text-xs is the 0.75rem floor: nothing renders smaller. */
+	--dcc-text-xs: 0.75rem;
+	--dcc-text-sm: 0.8125rem;
+	--dcc-text-kpi: 1.75rem;
+
+	/* Fluid Typography */
+	--dcc-text-base: clamp(0.875rem, 0.8rem + 0.5vw, 1rem);
+	--dcc-text-lg: clamp(1.125rem, 1rem + 0.5vw, 1.25rem);
+	--dcc-text-xl: clamp(1.25rem, 1.125rem + 0.625vw, 1.5rem);
+	--dcc-text-2xl: clamp(1.5rem, 1.25rem + 1vw, 1.875rem);
+}
+
+/* Tablet and up: Larger border radius values */
+@media (min-width: 640px) {
+
+	:root {
+		--dcc-radius-sm: 4px;
+		--dcc-radius-md: 6px;
+		--dcc-radius-lg: 8px;
+		--dcc-radius-xl: 12px;
+	}
+}

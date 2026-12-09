@@ -1,0 +1,462 @@
+/* ==========================================================================
+	Card Component Styles
+	Purpose: Unified card/panel system with consistent styling
+	========================================================================== */
+
+/* Base Card */
+.dcc-card {
+	background: var(--dcc-bg-primary);
+	border: 1px solid var(--dcc-border-light);
+	border-radius: var(--dcc-radius-xl);
+	padding: var(--dcc-spacing-sm);
+	margin: var(--dcc-spacing-sm) 0;
+	box-shadow: var(--dcc-shadow-sm);
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-card {
+		padding: var(--dcc-spacing-lg);
+		margin: var(--dcc-spacing-lg) 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-card,
+	.dcc-timeline-card,
+	.dcc-prompt-card {
+		transition: none;
+	}
+}
+
+/* Timeline Panel (admin) */
+.dcc-timeline-panel {
+	background: var(--dcc-bg-primary);
+	border-radius: var(--dcc-radius-xl);
+	border: 1px solid var(--dcc-border-subtle-alpha);
+	padding: var(--dcc-spacing-sm);
+	box-shadow: var(--dcc-shadow-surface-lg);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+
+	.dcc-timeline-panel {
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+.dcc-timeline-panel h2 {
+	margin-top: 0;
+	font-size: 1.35rem;
+}
+
+/* Timeline Card (admin list item) */
+.dcc-timeline-card {
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-md);
+	background: var(--dcc-bg-secondary);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	transition: var(--dcc-transition-interactive);
+}
+
+.dcc-timeline-card:hover {
+	background: var(--dcc-bg-tertiary);
+	border-color: var(--dcc-primary);
+}
+
+/* Selected card (aria-pressed on the inner button). The cue is geometry as well as
+   colour: a thicker inline-start edge, so it survives forced colours (which drop the
+   shadow and recolour the border). Padding gives back the 3px the border adds. */
+.dcc-timeline-card.is-selected {
+	border-color: var(--dcc-accent);
+	border-inline-start-width: 4px;
+	padding-inline-start: calc(var(--dcc-spacing-md) - 3px);
+	box-shadow: var(--dcc-shadow-md);
+}
+
+.dcc-timeline-card__select {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	background: none;
+	border: none;
+	padding: 0;
+	margin: 0;
+	text-align: start;
+	cursor: pointer;
+	font: inherit;
+	color: inherit;
+}
+
+.dcc-timeline-card__select:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+}
+
+/* Prompt Card (admin) */
+/* --dcc-prompt-indent lines the expanded body up under the summary text: the toggle
+   (--dcc-prompt-toggle-size) plus the summary row's inline padding and a 4px nudge. */
+.dcc-prompt-card {
+	--dcc-prompt-toggle-size: 28px;
+	--dcc-prompt-indent: calc(var(--dcc-prompt-toggle-size) + var(--dcc-spacing-sm) + var(--dcc-spacing-2xs));
+
+	border: 1px solid var(--dcc-border-default-alpha);
+	border-radius: var(--dcc-radius-lg);
+	background: var(--dcc-info-bg);
+	transition: var(--dcc-transition-interactive);
+	overflow: hidden;
+}
+
+.dcc-prompt-card:hover {
+	border-color: var(--dcc-border-primary-soft);
+}
+
+.dcc-prompt-card--expanded {
+	background: var(--dcc-bg-primary);
+	border-color: var(--dcc-primary);
+}
+
+/* ── Compact summary row ─────────────────────────────────────────────────── */
+
+.dcc-prompt-summary {
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	padding: 8px var(--dcc-spacing-sm);
+	min-height: 44px;
+}
+
+.dcc-prompt-toggle {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--dcc-prompt-toggle-size, 28px);
+	height: var(--dcc-prompt-toggle-size, 28px);
+	border: none;
+	background: transparent;
+	border-radius: var(--dcc-radius-sm);
+	cursor: pointer;
+	color: var(--dcc-text-secondary);
+	padding: 0;
+	transition: color 0.15s ease, background 0.15s ease;
+}
+
+.dcc-prompt-toggle:hover {
+	color: var(--dcc-primary);
+	background: var(--dcc-primary-light);
+}
+
+.dcc-prompt-toggle:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+}
+
+.dcc-prompt-toggle__icon {
+	font-size: var(--dcc-text-xs); /* CSS-M-3: rem-based (was 10px) */
+	line-height: 1;
+	pointer-events: none;
+}
+
+.dcc-prompt-meta {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	min-width: 0;
+}
+
+.dcc-prompt-subject-preview {
+	flex: 1;
+	font-size: var(--dcc-text-xs);
+	color: var(--dcc-text-secondary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+
+/* ── Audience badge ──────────────────────────────────────────────────────── */
+
+.dcc-badge--audience {
+	flex-shrink: 0;
+	display: inline-block;
+	padding: 1px 6px;
+	font-size: var(--dcc-text-xs); /* CSS-M-3: 12px floor (was 10px) */
+	font-weight: 600;
+	border-radius: 3px;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+.dcc-badge--student {
+	background: var(--dcc-info-bg);
+	color: var(--dcc-info-text);
+}
+
+.dcc-badge--trainer {
+	background: var(--dcc-warning-bg);
+	color: var(--dcc-warning-text);
+}
+
+.dcc-badge--both {
+	background: var(--dcc-success-bg);
+	color: var(--dcc-success-text);
+}
+
+/* ── Expanded body ───────────────────────────────────────────────────────── */
+
+/* CSS-2: was `padding: sm sm sm 44px` — the physical 4th value is a left indent that
+   Stylelint's logical-props check cannot see. Decomposed so it mirrors under RTL. */
+.dcc-prompt-body {
+	padding: var(--dcc-spacing-sm);
+	padding-inline-start: var(--dcc-prompt-indent, 44px);
+	border-top: 1px solid var(--dcc-border-light);
+}
+
+.dcc-prompt-body__subject {
+	margin: 0 0 8px;
+	font-size: var(--dcc-text-sm);
+}
+
+.dcc-prompt-body__content {
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+	margin-bottom: 8px;
+	white-space: pre-wrap;
+}
+
+.dcc-prompt-body__content p {
+	margin: 0;
+}
+
+.dcc-prompt-body__meta {
+	font-size: var(--dcc-text-xs);
+	color: var(--dcc-text-secondary);
+	margin: 4px 0 0;
+}
+
+.dcc-label {
+	font-weight: 600;
+}
+
+/* ── Compact action buttons ──────────────────────────────────────────────── */
+.dcc-button--sm {
+	font-size: var(--dcc-text-xs); /* CSS-M-3: 12px floor (was 11px) */
+	padding: 3px 8px;
+	min-height: 26px;
+}
+
+/* Card Headers (legacy — kept for timeline cards) */
+.dcc-prompt-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 10px;
+}
+
+/* Card Action Containers */
+.dcc-timeline-actions,
+.dcc-prompt-actions {
+	display: flex;
+	gap: var(--dcc-spacing-xs);
+	flex-wrap: wrap;
+	flex-shrink: 0;
+	max-width: 100%;
+	min-width: 0;
+}
+
+/* Windows High Contrast / forced-colors fallbacks.
+   Cards rely on soft borders that become invisible under user colour overrides;
+   promote the border to a system colour. The container keeps the default
+   forced-color-adjust so descendants (hover fills, buttons) are also forced. */
+@media (forced-colors: active) {
+
+	.dcc-timeline-card,
+	.dcc-prompt-card {
+		border: 1px solid CanvasText;
+	}
+
+	/* Selected: a heavier Highlight frame, the one cue that survives forced colours. */
+	.dcc-timeline-card.is-selected {
+		border: 3px solid Highlight;
+		padding: calc(var(--dcc-spacing-md) - 2px);
+	}
+
+	.dcc-timeline-card__select:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+}
+
+/* --------------------------------------------------------------------------
+   KPI cards — Weekly Overview, Cross-Course Dashboard and the Email Dashboard.
+   One state API: .dcc-kpi-card--{neutral|info|success|warning|error} maps a
+   decorative stripe token (--dcc-kpi-accent) and a TEXT token (--dcc-kpi-value).
+   The value is text, so it never reads the stripe colour (the status fills fail
+   4.5:1 as text); the label carries the meaning, the stripe only reinforces it.
+   -------------------------------------------------------------------------- */
+.dcc-card-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: var(--dcc-spacing-md);
+	margin: var(--dcc-spacing-md) 0;
+}
+
+/* RF-17: a grid that always holds SIX cards (the Overview KPI row) must split evenly; auto-fit cannot promise
+   that (5 + 1 at 1280, 4 + 2 at 1024). Pick the column count from the width of the panel that holds the grid
+   (admin.css makes it a size container), so it also holds with the admin menu folded. Below 18rem the generic
+   auto-fit rule above still applies (one column), as it does where container queries are unsupported. */
+@container (min-width: 18rem) {
+	.dcc-card-grid--six {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@container (min-width: 34rem) {
+	.dcc-card-grid--six {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+@container (min-width: 60rem) {
+	.dcc-card-grid--six {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+	}
+}
+
+.dcc-two-col {
+	display: flex;
+	gap: 24px;
+	flex-wrap: wrap;
+}
+
+.dcc-two-col__main {
+	flex: 1;
+	min-width: 400px;
+}
+
+.dcc-two-col__aside {
+	flex: 1;
+	min-width: 300px;
+}
+
+/* CSS-1 (WCAG 1.4.10): the fixed min-widths force horizontal scroll below 400px.
+   Below the two-column breakpoint, drop the floor so the columns stack and reflow. */
+@media (max-width: 640px) {
+
+	.dcc-two-col__main,
+	.dcc-two-col__aside {
+		min-width: 0;
+		flex-basis: 100%;
+	}
+}
+
+.dcc-kpi-card {
+	--dcc-kpi-accent: var(--wp-admin-theme-color, #2271b1);
+	--dcc-kpi-value: var(--dcc-text-primary);
+
+	background: var(--dcc-bg-primary);
+	border: 1px solid var(--dcc-border);
+	border-inline-start: 4px solid var(--dcc-kpi-accent);
+	padding: 16px 20px;
+	min-width: 120px;
+}
+
+.dcc-kpi-card--neutral {
+	--dcc-kpi-accent: var(--dcc-primary);
+	--dcc-kpi-value: var(--dcc-text-primary);
+}
+
+.dcc-kpi-card--info {
+	--dcc-kpi-accent: var(--dcc-info);
+	--dcc-kpi-value: var(--dcc-info-text);
+}
+
+.dcc-kpi-card--success {
+	--dcc-kpi-accent: var(--dcc-success);
+	--dcc-kpi-value: var(--dcc-success-text);
+}
+
+.dcc-kpi-card--warning {
+	--dcc-kpi-accent: var(--dcc-warning);
+	--dcc-kpi-value: var(--dcc-warning-text);
+}
+
+.dcc-kpi-card--error {
+	--dcc-kpi-accent: var(--dcc-error);
+	--dcc-kpi-value: var(--dcc-error-text);
+}
+
+.dcc-kpi-card__value {
+	font-size: var(--dcc-text-kpi);
+	font-weight: 600;
+	color: var(--dcc-kpi-value, var(--dcc-text-primary));
+}
+
+.dcc-kpi-card__label {
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+	margin-block-start: 4px;
+}
+
+/* Visible metric definition (S9-03): same text token as the label, so it holds the same contrast
+   on the card background; a title tooltip never reached keyboard, touch or AT users. */
+.dcc-kpi-card__help {
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+	margin: 4px 0 0;
+	max-width: 28ch;
+}
+
+.dcc-kpi-card-link {
+
+	/* Grid, not block: the single child card stretches to the link, and the link to the row. */
+	display: grid;
+	text-decoration: none;
+	color: inherit;
+	border-radius: 2px;
+	transition: box-shadow 0.15s ease;
+}
+
+.dcc-kpi-card-link:hover .dcc-kpi-card,
+.dcc-kpi-card-link:focus-visible .dcc-kpi-card {
+	border-color: var(--dcc-info);
+	box-shadow: var(--dcc-shadow-sm);
+}
+
+.dcc-kpi-card-link:focus-visible {
+	outline: 2px solid var(--dcc-info);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-kpi-card-link {
+		transition: none;
+	}
+}
+
+@media (forced-colors: active) {
+
+	.dcc-kpi-card-link:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+}

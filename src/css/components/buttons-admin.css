@@ -1,0 +1,18 @@
+/* ==========================================================================
+	Button Component Styles — admin-only partial
+	Purpose: Rules scoped to WP admin containers (#wpcontent, #dcc-admin-root), which
+	never exist on member pages. admin.css imports this file right after buttons.css;
+	frontend.css must NOT, so the member bundle never ships these rules.
+	========================================================================== */
+
+/* WP admin's global #wpcontent button rules (specificity 1,0,1) beat our
+   .dcc-button (0,1,0). Scope under #wpcontent to match that specificity and
+   win by cascade order. Also scoped under #dcc-admin-root (React page).
+   One arm covers every variant: it reads the resolved --dcc-btn-fg-current, which the
+   variant, hover and active rules set through custom properties, so no per-variant
+   restore is needed. Native <dialog class="dcc-dialog"> boxes need no arm here: they
+   no longer force colour on descendants, so .dcc-button keeps its own colour at rest. */
+#wpcontent .dcc-button,
+#dcc-admin-root .dcc-button {
+	color: var(--dcc-btn-fg-current, var(--dcc-btn-fg));
+}

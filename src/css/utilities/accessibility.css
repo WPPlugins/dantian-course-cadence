@@ -1,0 +1,144 @@
+/**
+ * Accessibility Utilities
+ *
+ * Focus-reveal for screen-reader-only content, focus indicators, skip links.
+ * The .dcc-sr-only utility itself lives in screen-reader.css.
+ * Following WCAG 2.1 AA guidelines.
+ *
+ * @package DantianCourseCadence
+ */
+
+/* ==========================================================================
+	Screen Reader Only — focus reveal
+	========================================================================== */
+
+/**
+ * Allow sr-only content to become visible when focused.
+ * A skip link carries both this class and .dcc-skip-link; .dcc-skip-link:focus
+ * (below, same specificity, later) restores `position: absolute` so the revealed
+ * link overlays the page instead of jumping into the flow.
+ * Uses :focus (not :focus-visible) intentionally — skip links must reveal on ANY
+ * interaction type so sighted keyboard, switch, and pointer users can all access them.
+ */
+.dcc-sr-only-focusable:focus,
+.dcc-sr-only-focusable:active {
+	position: static;
+	width: auto;
+	height: auto;
+	margin: 0;
+	overflow: visible;
+	clip: auto;
+	clip-path: none;
+	white-space: normal;
+}
+
+/* ==========================================================================
+	Focus Indicators
+	========================================================================== */
+
+.dcc-admin-app :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+}
+
+/* ==========================================================================
+	Reduced Motion
+	========================================================================== */
+
+/**
+ * Respect user preference for reduced motion.
+ * Removes animations and transitions.
+ */
+
+/* Intentionally scoped to .dcc-admin-app — the admin reduced-motion override only applies
+	within the admin wrapper. Frontend reduced-motion is handled separately in frontend.css. */
+@media (prefers-reduced-motion: reduce) {
+
+	.dcc-admin-app *,
+	.dcc-admin-app *::before,
+	.dcc-admin-app *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+/* Frontend reduced-motion is handled separately in frontend.css */
+
+/* ==========================================================================
+	Skip Links
+	========================================================================== */
+
+/**
+ * Skip to main content link for keyboard users.
+ * Hidden by default via the same clip technique as .dcc-sr-only (not an
+ * offset hack) — a `top: -Npx` offset is offset-parent-fragile: inside
+ * wp-admin the admin-bar's positioning context can leave part of the link
+ * visible at this component's chrome-topping z-index, which lets
+ * elementFromPoint hit the "hidden" link and swallow clicks meant for
+ * admin-bar controls. Clipping the box to 0 removes it from hit-testing
+ * regardless of the offset-parent, then the :focus rule restores the box
+ * for keyboard users.
+ */
+.dcc-skip-link {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+	inset-inline-start: 0;
+	background: var(--dcc-primary);
+	color: var(--dcc-text-inverse);
+	text-decoration: none;
+	z-index: var(--dcc-z-above-wp-chrome); /* CSS-6: was 100000 magic number */
+}
+
+.dcc-skip-link:focus {
+	position: absolute;
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: 8px 16px;
+	overflow: visible;
+	clip: auto;
+	clip-path: none;
+	white-space: normal;
+	inset-block-start: 0;
+	outline: 2px solid var(--dcc-text-inverse);
+	outline-offset: -2px;
+}
+
+/* ==========================================================================
+	Forced Colors (Windows High Contrast Mode)
+	========================================================================== */
+
+/**
+ * Preserve focus indicator and skip-link visibility when user colour
+ * overrides are active. CanvasText/Highlight are honoured by the user
+ * agent regardless of plugin colour tokens.
+ */
+@media (forced-colors: active) {
+
+	.dcc-admin-app :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+
+	.dcc-skip-link {
+		background: ButtonFace;
+		color: ButtonText;
+		border: 1px solid ButtonText;
+		forced-color-adjust: none;
+	}
+
+	.dcc-skip-link:focus {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+}

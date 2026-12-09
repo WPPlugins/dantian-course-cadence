@@ -1,0 +1,159 @@
+/* ==========================================================================
+	Modal Component Styles — admin-only partial
+	Purpose: Modal tabs and prompt version history. Emitted only by admin React
+	modals (TimelineModal, PromptEditModal). admin.css imports this file;
+	frontend.css must NOT, so the member bundle never ships these rules.
+	========================================================================== */
+
+/* Modal Tabs (for admin modals with tabs) */
+.dcc-modal-tabs {
+	display: flex;
+	border-block-end: 1px solid var(--dcc-border);
+	background: var(--dcc-bg-secondary);
+	inline-size: 100%;
+	box-sizing: border-box;
+}
+
+.dcc-tab {
+	flex: 1;
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-lg);
+	background: transparent;
+	border: none;
+	border-block-end: 2px solid transparent;
+	cursor: pointer;
+	font-size: 0.875rem;
+	font-weight: 500;
+	color: var(--dcc-text-secondary);
+	transition: var(--dcc-transition-interactive);
+	text-align: center;
+}
+
+.dcc-tab:hover {
+	color: var(--dcc-primary);
+	background: var(--dcc-bg-primary);
+}
+
+.dcc-tab-active,
+.dcc-tab.is-active {
+	color: var(--dcc-primary);
+	border-block-end-color: var(--dcc-primary);
+	background: var(--dcc-bg-primary);
+}
+
+.dcc-tab:focus-visible {
+	outline: 2px solid var(--dcc-primary);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	/* The tab colour transition must not run for users who asked the OS for reduced motion. */
+	.dcc-tab {
+		transition: none;
+	}
+}
+
+/* Modal Tab Panel Content */
+.dcc-modal-tabs + div {
+	padding: var(--dcc-spacing-sm);
+}
+
+@media (min-width: 640px) {
+
+	.dcc-modal-tabs + div {
+		padding: var(--dcc-spacing-lg);
+	}
+}
+
+/* ==========================================================================
+	Forced Colors (Windows High Contrast Mode) — modal tabs
+	========================================================================== */
+
+@media (forced-colors: active) {
+
+	.dcc-tab {
+		border-color: CanvasText;
+	}
+
+	.dcc-tab-active,
+	.dcc-tab.is-active,
+	.dcc-tab[aria-selected="true"] {
+		background-color: Highlight;
+		color: HighlightText;
+	}
+}
+
+/* ==========================================================================
+	Prompt Version History (PromptEditModal) — R-4
+	========================================================================== */
+.dcc-version-history {
+	margin-block: var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border-light);
+	border-radius: var(--dcc-radius-md);
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+}
+
+.dcc-version-history__summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.dcc-version-history__summary:focus-visible {
+	outline: 2px solid currentcolor;
+	outline-offset: 2px;
+}
+
+.dcc-version-history__list {
+	list-style: none;
+	margin: var(--dcc-spacing-xs) 0 0;
+	padding: 0;
+}
+
+.dcc-version-history__item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--dcc-spacing-xs);
+	padding-block: var(--dcc-spacing-xs);
+	border-block-start: 1px solid var(--dcc-border-light);
+}
+
+.dcc-version-history__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dcc-spacing-xs);
+}
+
+.dcc-version-history__meta {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.dcc-version-history__subject {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.dcc-version-history__source,
+.dcc-version-history__detail {
+	font-size: 0.85em;
+	color: var(--dcc-text-secondary-on-tinted);
+}
+
+/* The version's body as plain text: line breaks kept, long words wrapped. */
+.dcc-version-history__preview {
+	flex-basis: 100%;
+	margin: 0;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border-light);
+	border-radius: var(--dcc-radius-md);
+	background: var(--dcc-bg-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.dcc-version-history__preview[hidden] {
+	display: none;
+}

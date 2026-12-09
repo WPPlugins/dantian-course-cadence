@@ -1,0 +1,91 @@
+/* ==========================================================================
+	Admin App Styles — main React workspace only
+
+	Imports the shared admin base (admin.css), then the React-app-only
+	components that no other admin page uses: the error boundary, the prompt
+	lesson picker, and the break-periods manager. Enqueued exclusively by
+	AdminService::enqueue_main_assets(); every other admin screen loads the
+	lighter admin.css base instead. (PERF-2026-01)
+
+	These component classes are unique (no cross-component overrides), so the
+	later cascade position relative to admin.css does not affect them.
+
+	Below the imports: the workspace modal form classes shared by the prompt
+	and timeline modals (help text, field errors, the move-week panel).
+	========================================================================== */
+
+@import url(admin.css);
+@import url(components/error-boundary.css);
+@import url(components/lesson-picker.css);
+@import url(break-periods.css);
+
+/* ==========================================================================
+	Hint text — a muted explanatory paragraph under a heading or field group
+	(break periods, timeline modal and form, timeline explorer)
+	========================================================================== */
+
+.dcc-hint {
+	font-size: 0.8125rem;
+	color: var(--dcc-text-secondary);
+	margin-block: 0 var(--dcc-spacing-xs);
+}
+
+/* ==========================================================================
+	Workspace modal forms — help text, field errors, move-week panel
+	========================================================================== */
+
+/* Element-agnostic, single-class rules: the same class looks the same on a <p>, <div> or
+   <span>, inside or outside a dialog. modals.css no longer forces descendant colour, so these
+   (0,1,0) colour rules apply directly. */
+.dcc-form-help-text,
+.dcc-form-error,
+.dcc-form-success {
+	font-size: 0.8125rem;
+	margin-block: 0.25rem 0;
+}
+
+.dcc-form-help-text {
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-form-error {
+	color: var(--dcc-error-text);
+}
+
+/* Success text: --dcc-success-text is 6.21:1 on #fff and 5.89:1 on #f9f9f9. */
+.dcc-form-success {
+	color: var(--dcc-success-text);
+}
+
+/* The form-level submit status: a non-colour cue (WCAG 1.4.1) that also survives forced-colors. */
+.dcc-form-status.dcc-form-error {
+	padding-inline-start: var(--dcc-spacing-xs);
+	border-inline-start: 3px solid var(--dcc-error-text);
+}
+
+.dcc-form-status.dcc-form-success {
+	padding-inline-start: var(--dcc-spacing-xs);
+	border-inline-start: 3px solid var(--dcc-success-text);
+}
+
+/* A visible group caption that is not tied to a single control */
+.dcc-form-label {
+	font-weight: 600;
+	margin: 0;
+}
+
+.dcc-lesson-picker > .dcc-form-help-text {
+	margin-block: 0 var(--dcc-spacing-xs);
+}
+
+.dcc-move-panel {
+	margin-block-start: var(--dcc-spacing-xs);
+	padding: var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-md);
+}
+
+.dcc-move-panel > p {
+	font-size: 0.8125rem;
+	margin-block: 0 1em;
+}

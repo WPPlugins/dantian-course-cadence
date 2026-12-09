@@ -1,0 +1,68 @@
+/* ==========================================================================
+	Display Utilities
+	Purpose: Single-responsibility display and layout classes
+	========================================================================== */
+
+/*
+ * Note: All utility classes use !important by design.
+ * This is an approved pattern for the utility layer — utilities must
+ * override component styles when applied. See Constitution §Architectural Standards.
+ */
+
+/* Display Properties */
+.dcc-hidden { display: none !important; }
+
+.dcc-block { display: block !important; }
+
+.dcc-inline { display: inline !important; }
+
+.dcc-inline-block { display: inline-block !important; }
+
+.dcc-flex { display: flex !important; }
+
+.dcc-inline-flex { display: inline-flex !important; }
+
+.dcc-grid { display: grid !important; }
+
+/* Flexbox Direction */
+.dcc-flex-row { flex-direction: row !important; }
+
+.dcc-flex-column { flex-direction: column !important; }
+
+/* Flexbox Alignment */
+.dcc-items-start { align-items: flex-start !important; }
+
+.dcc-items-center { align-items: center !important; }
+
+.dcc-items-end { align-items: flex-end !important; }
+
+.dcc-items-baseline { align-items: baseline !important; }
+
+.dcc-items-stretch { align-items: stretch !important; }
+
+/* Flexbox Justification */
+.dcc-justify-start { justify-content: flex-start !important; }
+
+.dcc-justify-center { justify-content: center !important; }
+
+.dcc-justify-end { justify-content: flex-end !important; }
+
+.dcc-justify-between { justify-content: space-between !important; }
+
+.dcc-justify-around { justify-content: space-around !important; }
+
+/* Flexbox Gap */
+.dcc-gap-xs { gap: var(--dcc-spacing-xs) !important; }
+
+.dcc-gap-sm { gap: var(--dcc-spacing-sm) !important; }
+
+.dcc-gap-md { gap: var(--dcc-spacing-md) !important; }
+
+.dcc-gap-lg { gap: var(--dcc-spacing-lg) !important; }
+
+.dcc-gap-xl { gap: var(--dcc-spacing-xl) !important; }
+
+/* Flexbox Wrap */
+.dcc-flex-wrap { flex-wrap: wrap !important; }
+
+.dcc-flex-nowrap { flex-wrap: nowrap !important; }
