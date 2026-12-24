@@ -628,7 +628,7 @@ final class AdminService {
 				: admin_url( 'admin.php?page=dantian-course-cadence-classes' );
 			printf(
 				'<div id="dcc-class-created-notice" class="notice notice-success"><p><strong>%1$s</strong> %2$s %3$s</p></div>',
-				esc_html__( 'Class created!', 'dantian-course-cadence' ),
+				esc_html__( 'Class created.', 'dantian-course-cadence' ),
 				esc_html__( 'Now create a timeline below to start scheduling prompts for your students.', 'dantian-course-cadence' ),
 				wp_kses_post(
 					sprintf(

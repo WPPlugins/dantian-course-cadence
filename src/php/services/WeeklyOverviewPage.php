@@ -91,9 +91,10 @@ final class WeeklyOverviewPage {
 	 *
 	 * @param string $page_slug Host admin page slug.
 	 * @param string $tab       Host tab slug to preserve.
+	 * @param bool   $read_only True for the print view: the filter as text, no forms, buttons or dialog.
 	 * @return void
 	 */
-	public function render_within_host( string $page_slug, string $tab = 'week' ): void {
+	public function render_within_host( string $page_slug, string $tab = 'week', bool $read_only = false ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ) );
 		}
@@ -328,7 +329,8 @@ final class WeeklyOverviewPage {
 			$filter_course_ids,
 			$overview_rows,
 			$prompt_gaps,
-			$hidden_count
+			$hidden_count,
+			$read_only
 		);
 	}
 
@@ -447,6 +449,7 @@ final class WeeklyOverviewPage {
 	 * @param array                                                                              $rows              Prompt overview rows.
 	 * @param array<int,array{course_name:string,course_id:int,timeline_id:int,week_number:int}> $prompt_gaps Courses whose active timeline covers this week but has no prompt authored for it yet (L8/2E).
 	 * @param int                                                                                $hidden_count      Timelined courses the selected year hides (R7).
+	 * @param bool                                                                               $read_only         True for the print view: no controls (R-05).
 	 */
 	private function render_html(
 		string $week_start,
@@ -459,7 +462,8 @@ final class WeeklyOverviewPage {
 		array $filter_course_ids,
 		array $rows,
 		array $prompt_gaps = [],
-		int $hidden_count = 0
+		int $hidden_count = 0,
+		bool $read_only = false
 	): void {
 		$nav         = $this->get_nav_dates( $week_start );
 		$page_url    = add_query_arg( $this->host_query_args(), admin_url( 'admin.php' ) );
@@ -494,11 +498,13 @@ final class WeeklyOverviewPage {
 			),
 			admin_url( 'admin.php' )
 		);
-		printf(
-			'<a href="%s" class="button"><span aria-hidden="true">&larr;</span> %s</a>',
-			esc_url( $prev_url ),
-			esc_html__( 'Previous week', 'dantian-course-cadence' )
-		);
+		if ( ! $read_only ) {
+			printf(
+				'<a href="%s" class="button"><span aria-hidden="true">&larr;</span> %s</a>',
+				esc_url( $prev_url ),
+				esc_html__( 'Previous week', 'dantian-course-cadence' )
+			);
+		}
 
 		// M1: the default view is the NEXT dispatch and is headed as such; any other week keeps the
 		// neutral "Dispatch week" label. The week number is added when every listed class is in the
@@ -530,16 +536,18 @@ final class WeeklyOverviewPage {
 			),
 			admin_url( 'admin.php' )
 		);
-		printf(
-			'<a href="%s" class="button">%s <span aria-hidden="true">&rarr;</span></a>',
-			esc_url( $next_url ),
-			esc_html__( 'Next week', 'dantian-course-cadence' )
-		);
+		if ( ! $read_only ) {
+			printf(
+				'<a href="%s" class="button">%s <span aria-hidden="true">&rarr;</span></a>',
+				esc_url( $next_url ),
+				esc_html__( 'Next week', 'dantian-course-cadence' )
+			);
+		}
 
 		// R-23e: a "return to the default" control, shown only when the viewed week is
 		// not the default (the upcoming dispatch, R-10). On the default view it would be
 		// a no-op that reads as navigation.
-		if ( $week_start !== $this->default_week_start( $dispatch_day ) ) {
+		if ( ! $read_only && $week_start !== $this->default_week_start( $dispatch_day ) ) {
 			$today_url = add_query_arg(
 				array_merge(
 					$this->host_query_args(),
@@ -560,7 +568,74 @@ final class WeeklyOverviewPage {
 			esc_html__( 'The dispatch week starts on your dispatch day (see Settings → Schedule); Email Delivery → Analytics groups by calendar week instead.', 'dantian-course-cadence' )
 		);
 
-		// --- Year → Course cascading filter form ---
+		if ( $read_only ) {
+			// The filter in force as text: the classes chosen, or all of them.
+			$chosen = array_filter( $timeline_courses, static fn( $c ): bool => in_array( (int) $c->ID, $filter_course_ids, true ) );
+			$shown  = empty( $filter_course_ids ) ? $timeline_courses : $chosen;
+			CourseYearResolver::render_report_scope(
+				$filter_year,
+				$labels['filter_label'],
+				empty( $filter_course_ids ) ? $labels['all_items'] : implode( ', ', array_column( $chosen, 'post_title' ) ),
+				CourseHelper::count_label( count( $shown ), 'with_timelines' )
+			);
+		} else {
+			$this->render_filter_form( $page_url, $week_start, $filter_year, $available_years, $timeline_courses, $filter_course_ids, $hidden_count );
+		}
+
+		// Summary cards.
+		$total_prompts  = count( $rows );
+		$unique_courses = count( array_unique( array_column( $rows, 'course_id' ) ) );
+		$paused_count   = count( array_filter( $rows, static fn( $r ) => $r['is_paused'] ) );
+
+		echo '<div class="dcc-dashboard-cards dcc-card-grid">';
+		$this->render_card( _n( 'Prompt', 'Prompts', $total_prompts, 'dantian-course-cadence' ), $total_prompts, 'neutral' );
+		$this->render_card( 1 === $unique_courses ? $labels['singular'] : $labels['plural'], $unique_courses, 'info' );
+		if ( $paused_count > 0 ) {
+			$this->render_card( __( 'Paused', 'dantian-course-cadence' ), $paused_count, 'warning' );
+		}
+		echo '</div>';
+
+		// Prompt table.
+		if ( empty( $rows ) ) {
+			if ( ! empty( $prompt_gaps ) ) {
+				// L8/2E: at least one active timeline covers this week but has no
+				// authored prompt for it — name the concrete gap instead of a
+				// generic message.
+				$this->render_prompt_gap_notice( $prompt_gaps, $week_label, $read_only );
+			} else {
+				printf(
+					'<div class="dcc-empty-state"><p>%s</p></div>',
+					esc_html__( 'No prompts scheduled for this week. No active timelines cover this date range.', 'dantian-course-cadence' )
+				);
+			}
+		} else {
+			// L-20l: a week before the upcoming dispatch has already gone out (or been skipped);
+			// this page reads no delivery log, so it says "Past week" and makes no claim either way.
+			// The week holding today is the current teaching week (M1): its badge names the dispatch
+			// date and likewise claims nothing about delivery.
+			$this->render_prompt_table(
+				$rows,
+				$this->week_state( $week_start, $dispatch_day ),
+				DateHelper::format_calendar_date( $week_start, $date_fmt ),
+				$read_only
+			);
+		}
+	}
+
+	/**
+	 * Render the year → course cascading filter form.
+	 *
+	 * @param string   $page_url          The host page URL the form submits to.
+	 * @param string   $week_start        Selected week start (Y-m-d).
+	 * @param string   $filter_year       Selected year filter.
+	 * @param array    $available_years   Years extracted from course titles.
+	 * @param object[] $timeline_courses  Courses with timelines (year-filtered).
+	 * @param int[]    $filter_course_ids Currently filtered course IDs.
+	 * @param int      $hidden_count      Timelined courses the selected year hides (R7).
+	 */
+	private function render_filter_form( string $page_url, string $week_start, string $filter_year, array $available_years, array $timeline_courses, array $filter_course_ids, int $hidden_count ): void {
+		$labels = CourseHelper::labels();
+
 		echo '<form method="get" action="' . esc_url( $page_url ) . '" class="dcc-weekly-filter" aria-label="' . esc_attr( $labels['filter_aria'] ) . '">';
 		echo '<input type="hidden" name="page" value="' . esc_attr( $this->host_page_slug ) . '" />';
 		if ( '' !== $this->host_tab ) {
@@ -637,44 +712,6 @@ final class WeeklyOverviewPage {
 		);
 
 		echo '</form>';
-
-		// Summary cards.
-		$total_prompts  = count( $rows );
-		$unique_courses = count( array_unique( array_column( $rows, 'course_id' ) ) );
-		$paused_count   = count( array_filter( $rows, static fn( $r ) => $r['is_paused'] ) );
-
-		echo '<div class="dcc-dashboard-cards dcc-card-grid">';
-		$this->render_card( _n( 'Prompt', 'Prompts', $total_prompts, 'dantian-course-cadence' ), $total_prompts, 'neutral' );
-		$this->render_card( 1 === $unique_courses ? $labels['singular'] : $labels['plural'], $unique_courses, 'info' );
-		if ( $paused_count > 0 ) {
-			$this->render_card( __( 'Paused', 'dantian-course-cadence' ), $paused_count, 'warning' );
-		}
-		echo '</div>';
-
-		// Prompt table.
-		if ( empty( $rows ) ) {
-			if ( ! empty( $prompt_gaps ) ) {
-				// L8/2E: at least one active timeline covers this week but has no
-				// authored prompt for it — name the concrete gap instead of a
-				// generic message.
-				$this->render_prompt_gap_notice( $prompt_gaps, $week_label );
-			} else {
-				printf(
-					'<div class="dcc-empty-state"><p>%s</p></div>',
-					esc_html__( 'No prompts scheduled for this week. No active timelines cover this date range.', 'dantian-course-cadence' )
-				);
-			}
-		} else {
-			// L-20l: a week before the upcoming dispatch has already gone out (or been skipped);
-			// this page reads no delivery log, so it says "Past week" and makes no claim either way.
-			// The week holding today is the current teaching week (M1): its badge names the dispatch
-			// date and likewise claims nothing about delivery.
-			$this->render_prompt_table(
-				$rows,
-				$this->week_state( $week_start, $dispatch_day ),
-				DateHelper::format_calendar_date( $week_start, $date_fmt )
-			);
-		}
 	}
 
 	/**
@@ -687,8 +724,9 @@ final class WeeklyOverviewPage {
 	 * @param array  $rows          Prompt rows, sorted by class name then day offset.
 	 * @param string $week_state    'scheduled', 'current' (holds today) or 'past', from week_state().
 	 * @param string $dispatch_date The viewed week's dispatch date, formatted, for the current-week badge.
+	 * @param bool   $read_only     True for the print view: no Actions column and no details dialog.
 	 */
-	private function render_prompt_table( array $rows, string $week_state = 'scheduled', string $dispatch_date = '' ): void {
+	private function render_prompt_table( array $rows, string $week_state = 'scheduled', string $dispatch_date = '', bool $read_only = false ): void {
 		$labels        = CourseHelper::labels();
 		$current_group = null;
 		$modal_prompts = [];
@@ -699,7 +737,9 @@ final class WeeklyOverviewPage {
 		echo '<th scope="col">' . esc_html__( 'Audience', 'dantian-course-cadence' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'Subject', 'dantian-course-cadence' ) . '</th>';
 		echo '<th scope="col">' . esc_html__( 'Status', 'dantian-course-cadence' ) . '</th>';
-		echo '<th scope="col">' . esc_html__( 'Actions', 'dantian-course-cadence' ) . '</th>';
+		if ( ! $read_only ) {
+			echo '<th scope="col">' . esc_html__( 'Actions', 'dantian-course-cadence' ) . '</th>';
+		}
 		echo '</tr></thead>';
 
 		$group_open = false;
@@ -716,7 +756,8 @@ final class WeeklyOverviewPage {
 				$current_group = $group_key;
 
 				printf(
-					'<tr class="dcc-day-group-header"><th scope="rowgroup" colspan="4">%s</th></tr>',
+					'<tr class="dcc-day-group-header"><th scope="rowgroup" colspan="%d">%s</th></tr>',
+					$read_only ? 3 : 4,
 					esc_html(
 						sprintf(
 							/* translators: 1: class name, 2: week number */
@@ -784,19 +825,21 @@ final class WeeklyOverviewPage {
 				echo '<span class="dcc-badge dcc-badge--compact dcc-badge--future">' . esc_html__( 'Scheduled', 'dantian-course-cadence' ) . '</span>';
 			}
 			echo '</td>';
-			printf(
-				'<td><button type="button" class="button button-small dcc-weekly-view-btn" data-prompt-id="%d">%s<span class="screen-reader-text"> %s</span></button></td>',
-				(int) $row['prompt_id'],
-				esc_html__( 'View', 'dantian-course-cadence' ),
-				esc_html(
-					sprintf(
-						/* translators: 1: prompt subject, 2: course name. Read by screen readers after the visible "View" button label, so each row's button has a distinct name. */
-						__( 'prompt: %1$s (%2$s)', 'dantian-course-cadence' ),
-						(string) $row['subject'],
-						(string) $row['course_name']
+			if ( ! $read_only ) {
+				printf(
+					'<td><button type="button" class="button button-small dcc-weekly-view-btn" data-prompt-id="%d">%s<span class="screen-reader-text"> %s</span></button></td>',
+					(int) $row['prompt_id'],
+					esc_html__( 'View', 'dantian-course-cadence' ),
+					esc_html(
+						sprintf(
+							/* translators: 1: prompt subject, 2: course name. Read by screen readers after the visible "View" button label, so each row's button has a distinct name. */
+							__( 'prompt: %1$s (%2$s)', 'dantian-course-cadence' ),
+							(string) $row['subject'],
+							(string) $row['course_name']
+						)
 					)
-				)
-			);
+				);
+			}
 			echo '</tr>';
 		}
 
@@ -806,7 +849,7 @@ final class WeeklyOverviewPage {
 		echo '</table>';
 		echo '</div>'; // .dcc-table-scroll
 
-		if ( empty( $modal_prompts ) ) {
+		if ( $read_only || empty( $modal_prompts ) ) {
 			return;
 		}
 
@@ -879,8 +922,9 @@ final class WeeklyOverviewPage {
 	 *
 	 * @param array<int,array{course_name:string,course_id:int,timeline_id:int,week_number:int}> $gaps       Courses/weeks missing a prompt.
 	 * @param string                                                                             $week_label Human-readable week range for the current view.
+	 * @param bool                                                                               $read_only  True for the print view: the sentence without its button.
 	 */
-	private function render_prompt_gap_notice( array $gaps, string $week_label ): void {
+	private function render_prompt_gap_notice( array $gaps, string $week_label, bool $read_only = false ): void {
 		$first   = $gaps[0];
 		$extra   = count( $gaps ) - 1;
 		$add_url = add_query_arg(
@@ -904,6 +948,11 @@ final class WeeklyOverviewPage {
 			// ("2 more classes have the same gap.") — real plural forms in the
 			// provider's noun, appended at a sentence boundary.
 			$message .= ' ' . CourseHelper::count_label( $extra, 'more_with_gap' );
+		}
+
+		if ( $read_only ) {
+			printf( '<div class="dcc-empty-state"><p>%s</p></div>', esc_html( $message ) );
+			return;
 		}
 
 		printf(

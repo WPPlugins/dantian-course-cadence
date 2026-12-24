@@ -342,7 +342,7 @@ final class AdminPrintView {
 		switch ( $report ) {
 			case 'overview':
 				require_once DHCC_PLUGIN_DIR . '/src/php/services/CrossCourseDashboard.php';
-				( new CrossCourseDashboard() )->render_report( $tab );
+				( new CrossCourseDashboard() )->render_report( $tab, true );
 				break;
 			case 'emails':
 				require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailDashboardPage.php';

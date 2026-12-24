@@ -26,7 +26,7 @@
 
 .dcc-error-boundary__summary {
 	cursor: pointer;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -42,7 +42,7 @@
 .dcc-error-boundary__code {
 	margin-top: var(--dcc-spacing-sm);
 	padding: var(--dcc-spacing-sm);
-	font-size: 0.75rem;
+	font-size: var(--dcc-text-xs);
 	font-family: 'Courier New', Courier, monospace;
 	overflow: auto;
 	max-height: 200px;
@@ -52,6 +52,29 @@
 
 .dcc-error-boundary__button {
 	margin-top: var(--dcc-spacing-md);
+}
+
+/* The wrapper that notes typed text while nothing has failed: no box of its own,
+   so the layout is the same as before the boundary rendered one. */
+.dcc-error-boundary-scope {
+	display: contents;
+}
+
+/* What the user had typed, handed back read-only to copy before a reload. The textarea
+   takes the full line, so its label sits above it without a display change. */
+.dcc-error-boundary__typed-field {
+	margin-top: var(--dcc-spacing-sm);
+}
+
+.dcc-error-boundary__typed-field label {
+	font-weight: var(--dcc-font-weight-semibold);
+}
+
+.dcc-error-boundary__typed-text {
+	inline-size: 100%;
+	max-inline-size: var(--dcc-measure);
+	background-color: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
 }
 
 /* Windows High Contrast / forced-colors fallbacks.

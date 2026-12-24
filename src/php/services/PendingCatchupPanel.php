@@ -163,8 +163,10 @@ final class PendingCatchupPanel {
 	 * @param array      $totals    Cross-course totals from PendingCatchupService::get_pending_totals().
 	 * @param int[]|null $scope_ids The Overview filter's class IDs (null when unfiltered). Rides the module data
 	 *                              so the REST calls can return the filtered KPI count (R2-06).
+	 * @param bool       $read_only True for the print view, which loads no script (R-05): who is behind and for
+	 *                              which weeks, every list open, with no send or dismiss control.
 	 */
-	public static function render( array $totals, ?array $scope_ids = null ): void {
+	public static function render( array $totals, ?array $scope_ids = null, bool $read_only = false ): void {
 		// R12: `total_students` is behind AND sendable now; students whose automatic catch-up is
 		// queued are `total_queued`, shown as their own line with no Send control.
 		$total_students = (int) ( $totals['total_students'] ?? 0 );
@@ -248,20 +250,22 @@ final class PendingCatchupPanel {
 		if ( $total_queued > 0 ) {
 			printf( '<p class="dcc-pending-queued-total">%s</p>', esc_html( $queued_text ) );
 		}
-		echo '<p class="description">';
-		echo wp_kses(
-			sprintf(
-				/* translators: %s: link to Email Delivery, with the link text "Email Delivery → Manual Catch-up" */
-				__( 'To email a student or week this list does not show, use %s.', 'dantian-course-cadence' ),
+		if ( ! $read_only ) {
+			echo '<p class="description">';
+			echo wp_kses(
 				sprintf(
-					'<a href="%s">%s</a>',
-					esc_url( admin_url( 'admin.php?page=dantian-course-cadence-emails&tab=activity' ) ),
-					esc_html__( 'Email Delivery → Manual Catch-up', 'dantian-course-cadence' )
-				)
-			),
-			[ 'a' => [ 'href' => [] ] ]
-		);
-		echo '</p>';
+					/* translators: %s: link to Email Delivery, with the link text "Email Delivery → Manual Catch-up" */
+					__( 'To email a student or week this list does not show, use %s.', 'dantian-course-cadence' ),
+					sprintf(
+						'<a href="%s">%s</a>',
+						esc_url( admin_url( 'admin.php?page=dantian-course-cadence-emails&tab=activity' ) ),
+						esc_html__( 'Email Delivery → Manual Catch-up', 'dantian-course-cadence' )
+					)
+				),
+				[ 'a' => [ 'href' => [] ] ]
+			);
+			echo '</p>';
+		}
 
 		// One query for every pending course's member lists, not two per course: a warm totals
 		// transient skips the priming get_pending_totals() does on a miss (a provider opts in).
@@ -320,31 +324,37 @@ final class PendingCatchupPanel {
 			// already existed — regressing the very CTA this finding was about.
 			// Progressive disclosure applies only to the NEW per-student detail.
 			echo '<div class="dcc-pending-course">';
-			printf(
-				'<p class="dcc-pending-course__summary"><span class="dcc-pending-course__title">%s</span> <a class="%s" href="%s">%s<span class="screen-reader-text"> %s</span></a></p>',
-				esc_html(
-					sprintf(
-						/* translators: 1: course title, 2: weeks-behind label (e.g. "Week 3" or "Weeks 3, 4"), 3: students-affected label (e.g. "5 students"). The middle dot separates two lists that would otherwise run together — "Weeks 1, 2, 3, 4, 4 students" reads ambiguously. */
-						__( '%1$s — %2$s · %3$s', 'dantian-course-cadence' ),
-						$row['course_name'],
-						$weeks_label,
-						$students_label
-					)
-				),
-				esc_attr( $review_class ),
-				esc_url( $review_url ),
-				// No aria-label: it would replace the visible name (WCAG 2.5.3). The
-				// visible words lead the accessible name; the object follows as
-				// screen-reader-only text.
-				esc_html__( 'Review & send', 'dantian-course-cadence' ),
-				esc_html(
-					sprintf(
-						/* translators: %s: course title. Read after the visible "Review & send" link text. */
-						__( 'catch-up emails for %s', 'dantian-course-cadence' ),
-						$row['course_name']
-					)
-				)
+			$course_line = sprintf(
+				/* translators: 1: course title, 2: weeks-behind label (e.g. "Week 3" or "Weeks 3, 4"), 3: students-affected label (e.g. "5 students"). The middle dot separates two lists that would otherwise run together — "Weeks 1, 2, 3, 4, 4 students" reads ambiguously. */
+				__( '%1$s — %2$s · %3$s', 'dantian-course-cadence' ),
+				$row['course_name'],
+				$weeks_label,
+				$students_label
 			);
+			if ( $read_only ) {
+				printf(
+					'<p class="dcc-pending-course__summary"><span class="dcc-pending-course__title">%s</span></p>',
+					esc_html( $course_line )
+				);
+			} else {
+				printf(
+					'<p class="dcc-pending-course__summary"><span class="dcc-pending-course__title">%s</span> <a class="%s" href="%s">%s<span class="screen-reader-text"> %s</span></a></p>',
+					esc_html( $course_line ),
+					esc_attr( $review_class ),
+					esc_url( $review_url ),
+					// No aria-label: it would replace the visible name (WCAG 2.5.3). The
+					// visible words lead the accessible name; the object follows as
+					// screen-reader-only text.
+					esc_html__( 'Review & send', 'dantian-course-cadence' ),
+					esc_html(
+						sprintf(
+							/* translators: %s: course title. Read after the visible "Review & send" link text. */
+							__( 'catch-up emails for %s', 'dantian-course-cadence' ),
+							$row['course_name']
+						)
+					)
+				);
+			}
 
 			// UXR-F1b: WHO is behind and for which weeks, not just the tally above.
 			$course_summary = $pending_catchup_service->get_cached_pending_summary( $course_id );
@@ -352,7 +362,11 @@ final class PendingCatchupPanel {
 				// Totals/summary disagreement (e.g. a student's status changed between
 				// the cached totals read and this call) — degrade to the tally already
 				// shown in the summary line rather than show a misleading empty table.
-				echo '<p>' . esc_html__( 'Detail is not available right now — use Review & send above.', 'dantian-course-cadence' ) . '</p>';
+				echo '<p>' . (
+					$read_only
+						? esc_html__( 'Detail is not available right now.', 'dantian-course-cadence' )
+						: esc_html__( 'Detail is not available right now — use Review & send above.', 'dantian-course-cadence' )
+				) . '</p>';
 			} else {
 				// Expanded by default when this is the only course with pending
 				// catch-ups (no ambiguity, no scale problem); collapsed when
@@ -360,7 +374,7 @@ final class PendingCatchupPanel {
 				// motivated the disclosure in the first place.
 				printf(
 					'<details class="dcc-pending-course__detail"%s>',
-					count( $totals['courses'] ) === 1 ? ' open' : ''
+					$read_only || count( $totals['courses'] ) === 1 ? ' open' : ''
 				);
 				printf(
 					'<summary>%s</summary>',
@@ -376,7 +390,9 @@ final class PendingCatchupPanel {
 				echo '<thead><tr>';
 				echo '<th scope="col">' . esc_html__( 'Student', 'dantian-course-cadence' ) . '</th>';
 				echo '<th scope="col">' . esc_html__( 'Weeks behind', 'dantian-course-cadence' ) . '</th>';
-				echo '<th scope="col">' . esc_html__( 'Actions', 'dantian-course-cadence' ) . '</th>';
+				if ( ! $read_only ) {
+					echo '<th scope="col">' . esc_html__( 'Actions', 'dantian-course-cadence' ) . '</th>';
+				}
 				echo '</tr></thead><tbody>';
 				foreach ( $course_summary['students'] as $student ) {
 					$student_weeks_label = sprintf(
@@ -384,6 +400,16 @@ final class PendingCatchupPanel {
 						_n( 'Week %s', 'Weeks %s', count( $student['missing_weeks'] ), 'dantian-course-cadence' ),
 						implode( ', ', array_map( 'strval', $student['missing_weeks'] ) )
 					);
+					if ( $read_only ) {
+						// No Actions column on paper: a queued catch-up is said beside the weeks.
+						printf(
+							'<tr><td><span class="dcc-pending-name">%s</span></td><td>%s%s</td></tr>',
+							esc_html( $student['name'] ),
+							esc_html( $student_weeks_label ),
+							! empty( $student['queued'] ) ? '<br><span class="dcc-pending-queued">' . esc_html__( 'Automatic catch-up queued', 'dantian-course-cadence' ) . '</span>' : ''
+						);
+						continue;
+					}
 					if ( ! empty( $student['queued'] ) ) {
 						// L-13: the automatic catch-up is queued and will go out on its own. Keep the
 						// row, but offer no Send or Dismiss for it.

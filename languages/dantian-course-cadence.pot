@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Dantian Course Cadence 1.0.0\n"
+"Project-Id-Version: Dantian Course Cadence 1.0.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dantian-course-cadence\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-16T09:33:35+00:00\n"
+"POT-Creation-Date: 2026-12-24T11:52:56+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dantian-course-cadence\n"
@@ -227,10 +227,11 @@ msgid "Body must be %d characters or fewer."
 msgstr ""
 
 #: src/php/ajax/TrainerEditAjaxHandler.php:137
-msgid "Your edit has been applied successfully!"
+msgid "Your edit has been applied."
 msgstr ""
 
 #: src/php/ajax/TrainerEditAjaxHandler.php:138
+#: src/php/services/ShortcodeService.php:397
 msgid "Your edit suggestion has been submitted for review."
 msgstr ""
 
@@ -301,9 +302,9 @@ msgstr ""
 
 #: src/php/helpers/PlaceholderHelper.php:192
 #: src/php/native/NativeClassesAdminPage.php:923
-#: src/php/services/EmailDashboardPage.php:815
-#: src/php/services/PendingCatchupPanel.php:377
-#: src/php/services/WeeklyOverviewPage.php:864
+#: src/php/services/EmailDashboardPage.php:840
+#: src/php/services/PendingCatchupPanel.php:391
+#: src/php/services/WeeklyOverviewPage.php:907
 #: src/js/components/timeline/PendingCatchupBanner.js:1417
 #: src/js/utils/audience.js:14
 msgid "Student"
@@ -515,8 +516,8 @@ msgid "Confirm"
 msgstr ""
 
 #: src/php/native/NativeClassesAdminPage.php:165
-#: src/php/services/EmailDashboardPage.php:614
-#: src/php/services/EmailDashboardPage.php:835
+#: src/php/services/EmailDashboardPage.php:637
+#: src/php/services/EmailDashboardPage.php:860
 #: src/php/services/PendingSuggestionsPage.php:148
 #: src/php/services/PendingSuggestionsPage.php:184
 #: src/php/services/renderers/TrainerShortcodeRenderer.php:596
@@ -534,7 +535,7 @@ msgstr ""
 #: src/php/services/AdminPrintView.php:80
 #: src/php/services/CrossCourseDashboard.php:162
 #: src/php/services/EmailDashboardPage.php:130
-#: src/php/services/WeeklyOverviewPage.php:98
+#: src/php/services/WeeklyOverviewPage.php:99
 msgid "You do not have permission to access this page."
 msgstr ""
 
@@ -654,7 +655,7 @@ msgid "%s archived. You can restore it from the Archived view."
 msgstr ""
 
 #: src/php/native/NativeClassesAdminPage.php:697
-#: src/php/services/PendingCatchupPanel.php:217
+#: src/php/services/PendingCatchupPanel.php:219
 msgid "Undo"
 msgstr ""
 
@@ -707,7 +708,7 @@ msgstr ""
 #: src/php/native/NativeClassesAdminPage.php:784
 #: src/php/native/NativeClassesListTable.php:105
 #: src/php/services/PrivacyService.php:347
-#: src/php/services/WeeklyOverviewPage.php:701
+#: src/php/services/WeeklyOverviewPage.php:739
 msgid "Status"
 msgstr ""
 
@@ -837,7 +838,7 @@ msgstr ""
 #: src/php/native/NativeClassesAdminPage.php:924
 #: src/php/services/EmailService.php:1637
 #: src/php/services/PendingSuggestionsPage.php:589
-#: src/php/services/WeeklyOverviewPage.php:866
+#: src/php/services/WeeklyOverviewPage.php:909
 #: src/js/utils/audience.js:15
 msgid "Trainer"
 msgstr ""
@@ -863,9 +864,9 @@ msgid "Email"
 msgstr ""
 
 #: src/php/native/NativeClassesAdminPage.php:957
-#: src/php/services/PendingCatchupPanel.php:379
+#: src/php/services/PendingCatchupPanel.php:394
 #: src/php/services/PendingSuggestionsPage.php:592
-#: src/php/services/WeeklyOverviewPage.php:702
+#: src/php/services/WeeklyOverviewPage.php:741
 msgid "Actions"
 msgstr ""
 
@@ -916,7 +917,7 @@ msgstr ""
 #: src/php/services/AdminService.php:291
 #: src/php/services/AdminService.php:416
 #: src/php/services/AdminService.php:649
-#: src/php/services/EmailDashboardPage.php:337
+#: src/php/services/EmailDashboardPage.php:345
 msgid "Timelines & Prompts"
 msgstr ""
 
@@ -2099,7 +2100,7 @@ msgstr ""
 #: src/php/services/AdminService.php:131
 #: src/php/services/CrossCourseDashboard.php:174
 #: src/php/services/CrossCourseDashboard.php:175
-#: src/php/services/EmailDashboardPage.php:759
+#: src/php/services/EmailDashboardPage.php:784
 msgid "Overview"
 msgstr ""
 
@@ -2192,7 +2193,7 @@ msgid "a database update to version %s did not fully complete. Some features may
 msgstr ""
 
 #: src/php/services/AdminService.php:631
-msgid "Class created!"
+msgid "Class created."
 msgstr ""
 
 #: src/php/services/AdminService.php:632
@@ -2217,14 +2218,14 @@ msgstr ""
 
 #: src/php/services/AuditLogPage.php:78
 #: src/php/services/AuditLogPage.php:123
-#: src/php/services/CrossCourseDashboard.php:842
+#: src/php/services/CrossCourseDashboard.php:804
 #: src/php/services/NotificationService.php:402
 msgid "Approved"
 msgstr ""
 
 #: src/php/services/AuditLogPage.php:83
 #: src/php/services/AuditLogPage.php:127
-#: src/php/services/CrossCourseDashboard.php:849
+#: src/php/services/CrossCourseDashboard.php:811
 msgid "Rejected"
 msgstr ""
 
@@ -2277,7 +2278,7 @@ msgid "Timelines"
 msgstr ""
 
 #: src/php/services/AuditLogPage.php:197
-#: src/php/services/WeeklyOverviewPage.php:647
+#: src/php/services/WeeklyOverviewPage.php:591
 msgid "Prompt"
 msgid_plural "Prompts"
 msgstr[0] ""
@@ -2450,9 +2451,9 @@ msgid "Filter by action"
 msgstr ""
 
 #: src/php/services/AuditLogPage.php:557
-#: src/php/services/CrossCourseDashboard.php:588
-#: src/php/services/EmailDashboardPage.php:415
-#: src/php/services/WeeklyOverviewPage.php:602
+#: src/php/services/CrossCourseDashboard.php:891
+#: src/php/services/EmailDashboardPage.php:430
+#: src/php/services/WeeklyOverviewPage.php:677
 msgid "Filter"
 msgstr ""
 
@@ -2480,7 +2481,7 @@ msgid "Details"
 msgstr ""
 
 #: src/php/services/AuditLogPage.php:779
-#: src/php/services/CrossCourseDashboard.php:790
+#: src/php/services/CrossCourseDashboard.php:752
 #: src/php/templates/admin-settings-page.php:37
 msgid "System"
 msgstr ""
@@ -2594,8 +2595,8 @@ msgstr ""
 #: src/php/services/AuditLogPage.php:1130
 #: src/php/services/PendingSuggestionsPage.php:815
 #: src/php/services/PrivacyService.php:801
-#: src/php/services/WeeklyOverviewPage.php:700
-#: src/php/services/WeeklyOverviewPage.php:824
+#: src/php/services/WeeklyOverviewPage.php:738
+#: src/php/services/WeeklyOverviewPage.php:867
 #: src/js/components/prompts/PromptCreationModal.js:212
 #: src/js/components/prompts/PromptCreationModal.js:479
 #: src/js/components/prompts/PromptEditModal.js:1084
@@ -2613,8 +2614,8 @@ msgid "Day offset"
 msgstr ""
 
 #: src/php/services/AuditLogPage.php:1133
-#: src/php/services/WeeklyOverviewPage.php:699
-#: src/php/services/WeeklyOverviewPage.php:823
+#: src/php/services/WeeklyOverviewPage.php:737
+#: src/php/services/WeeklyOverviewPage.php:866
 #: src/js/components/prompts/PromptCreationModal.js:431
 #: src/js/components/prompts/PromptEditModal.js:1048
 msgid "Audience"
@@ -2633,27 +2634,29 @@ msgid "Linked lessons"
 msgstr ""
 
 #: src/php/services/CourseYearResolver.php:105
+#: src/php/services/CourseYearResolver.php:135
 msgid "Year:"
 msgstr ""
 
 #: src/php/services/CourseYearResolver.php:110
+#: src/php/services/CourseYearResolver.php:136
 msgid "All Years"
 msgstr ""
 
-#: src/php/services/CourseYearResolver.php:144
+#: src/php/services/CourseYearResolver.php:164
 #: src/js/components/CourseSelector.js:186
 msgid "Show all years"
 msgstr ""
 
 #. translators: 1: year, 2: classes shown, e.g. "1 class", 3: classes in other years, e.g. "1 more class in other years"
-#: src/php/services/CourseYearResolver.php:167
+#: src/php/services/CourseYearResolver.php:187
 #: src/js/components/CourseSelector.js:171
 #, php-format,js-format
 msgid "%1$s: %2$s · %3$s"
 msgstr ""
 
 #: src/php/services/CrossCourseDashboard.php:193
-#: src/php/services/CrossCourseDashboard.php:979
+#: src/php/services/CrossCourseDashboard.php:1018
 msgid "Go to Timelines & Prompts"
 msgstr ""
 
@@ -2661,157 +2664,171 @@ msgstr ""
 msgid "Overview views"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:626
+#: src/php/services/CrossCourseDashboard.php:584
 msgid "With Active Timeline"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:630
+#: src/php/services/CrossCourseDashboard.php:588
 msgid "Pending Suggestion"
 msgid_plural "Pending Suggestions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/CrossCourseDashboard.php:641
+#: src/php/services/CrossCourseDashboard.php:599
 #: src/php/services/PendingCatchupPanel.php:65
 msgid "Student to Catch Up"
 msgid_plural "Students to Catch Up"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/CrossCourseDashboard.php:649
+#: src/php/services/CrossCourseDashboard.php:607
 msgid "Guidance item delivered"
 msgid_plural "Guidance items delivered"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/CrossCourseDashboard.php:656
+#: src/php/services/CrossCourseDashboard.php:614
 msgid "Guidance item failed"
 msgid_plural "Guidance items failed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/CrossCourseDashboard.php:670
+#: src/php/services/CrossCourseDashboard.php:628
 msgid "Active Timelines"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:674
-#: src/php/services/CrossCourseDashboard.php:743
+#: src/php/services/CrossCourseDashboard.php:632
+#: src/php/services/CrossCourseDashboard.php:705
 #: src/js/components/timeline/TimelineForm.js:193
 #: src/js/components/timeline/TimelineModal.js:805
 msgid "Type"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:675
+#: src/php/services/CrossCourseDashboard.php:633
 #: src/php/services/renderers/NavigationRenderer.php:458
 msgid "Current Week"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:676
+#: src/php/services/CrossCourseDashboard.php:634
 msgid "End Date"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:683
+#: src/php/services/CrossCourseDashboard.php:641
 msgid "Per student"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:693
+#: src/php/services/CrossCourseDashboard.php:651
 msgid "Ongoing"
 msgstr ""
 
+#: src/php/services/CrossCourseDashboard.php:672
+#: src/js/components/timeline/TimelineForm.js:211
+#: src/js/components/timeline/TimelineModal.js:831
+#: src/js/utils/format.js:15
+msgid "Rolling"
+msgstr ""
+
+#: src/php/services/CrossCourseDashboard.php:673
+#: src/js/components/timeline/TimelineForm.js:206
+#: src/js/components/timeline/TimelineModal.js:826
+#: src/js/utils/format.js:14
+msgid "Fixed period"
+msgstr ""
+
 #. translators: %d: week number that has no prompt for students
-#: src/php/services/CrossCourseDashboard.php:721
+#: src/php/services/CrossCourseDashboard.php:683
 #, php-format
 msgid "No student prompt for week %d"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:732
+#: src/php/services/CrossCourseDashboard.php:694
 msgid "Rolling timelines count weeks from each student's own enrolment, so they have no single current week."
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:735
+#: src/php/services/CrossCourseDashboard.php:697
 msgid "No active timelines."
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:740
+#: src/php/services/CrossCourseDashboard.php:702
 msgid "Upcoming Timelines"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:744
+#: src/php/services/CrossCourseDashboard.php:706
 msgid "Starts"
 msgstr ""
 
 #. translators: 1: "Recent Activity" heading, 2: the all-classes label (e.g. "All classes")
 #. translators: 1: course title, 2: break name
-#: src/php/services/CrossCourseDashboard.php:768
+#: src/php/services/CrossCourseDashboard.php:730
 #: src/php/services/EmailService.php:361
 #, php-format
 msgid "%1$s (%2$s)"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:769
-#: src/php/services/CrossCourseDashboard.php:775
+#: src/php/services/CrossCourseDashboard.php:731
+#: src/php/services/CrossCourseDashboard.php:737
 msgid "Recent Activity"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:804
+#: src/php/services/CrossCourseDashboard.php:766
 msgid "No recent activity."
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:811
+#: src/php/services/CrossCourseDashboard.php:773
 msgid "View the full activity log →"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:820
-#: src/php/services/CrossCourseDashboard.php:822
+#: src/php/services/CrossCourseDashboard.php:782
+#: src/php/services/CrossCourseDashboard.php:784
 msgid "Edit Suggestions Summary"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:828
+#: src/php/services/CrossCourseDashboard.php:790
 msgid "Total Suggestions"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:832
+#: src/php/services/CrossCourseDashboard.php:794
 msgid "see edit suggestions in the Activity log"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:835
+#: src/php/services/CrossCourseDashboard.php:797
 msgid "Pending"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:839
+#: src/php/services/CrossCourseDashboard.php:801
 msgid "review in Pending Suggestions"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:846
+#: src/php/services/CrossCourseDashboard.php:808
 msgid "see approvals in the Activity log"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:853
+#: src/php/services/CrossCourseDashboard.php:815
 msgid "see rejections in the Activity log"
 msgstr ""
 
 #. translators: %d: number of setup steps still to do
-#: src/php/services/CrossCourseDashboard.php:897
+#: src/php/services/CrossCourseDashboard.php:936
 #, php-format
 msgid "Finish setting up — %d step left"
 msgid_plural "Finish setting up — %d steps left"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/CrossCourseDashboard.php:949
+#: src/php/services/CrossCourseDashboard.php:988
 msgid "Welcome to Course Cadence"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:950
+#: src/php/services/CrossCourseDashboard.php:989
 msgid "Send your learners a steady cadence of weekly guidance emails. Here's how to go live:"
 msgstr ""
 
-#: src/php/services/CrossCourseDashboard.php:961
+#: src/php/services/CrossCourseDashboard.php:1000
 msgid "Add a class"
 msgstr ""
 
 #. translators: 1: metric value, 2: metric label
-#: src/php/services/CrossCourseDashboard.php:1006
+#: src/php/services/CrossCourseDashboard.php:1045
 #: src/php/services/PendingCatchupPanel.php:125
 #, php-format
 msgid "%1$s %2$s — view details"
@@ -2978,248 +2995,254 @@ msgstr[1] ""
 msgid "Test Emails"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:280
-#: src/php/services/EmailDashboardPage.php:425
-#: src/php/services/EmailDashboardPage.php:443
+#: src/php/services/EmailDashboardPage.php:286
+#: src/php/services/EmailDashboardPage.php:441
+#: src/php/services/EmailDashboardPage.php:459
 msgid "Delivery records"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:281
-#: src/php/services/EmailDashboardPage.php:426
+#: src/php/services/EmailDashboardPage.php:287
+#: src/php/services/EmailDashboardPage.php:442
 msgid "Guidance items delivered"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:282
-#: src/php/services/EmailDashboardPage.php:428
+#: src/php/services/EmailDashboardPage.php:288
+#: src/php/services/EmailDashboardPage.php:444
 msgid "Guidance items failed"
 msgstr ""
 
 #. translators: %s: link to Timelines & Prompts, with the link text "Timelines & Prompts"
-#: src/php/services/EmailDashboardPage.php:333
+#: src/php/services/EmailDashboardPage.php:341
 #, php-format
 msgid "No timeline is running, so a dispatch would send nothing. Start one in %s."
-msgstr ""
-
-#: src/php/services/EmailDashboardPage.php:392
-msgid "Calendar week (Monday–Sunday):"
 msgstr ""
 
 #: src/php/services/EmailDashboardPage.php:397
 msgid "All Weeks"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:422
-#: src/php/services/EmailDashboardPage.php:441
-msgid "Recipients"
-msgstr ""
-
-#: src/php/services/EmailDashboardPage.php:422
-msgid "Unique people who received at least one email in this period."
-msgstr ""
-
-#: src/php/services/EmailDashboardPage.php:425
-msgid "One record per guidance item delivered to a student or trainer, including catch-ups and failed attempts."
+#: src/php/services/EmailDashboardPage.php:411
+#: src/php/services/EmailDashboardPage.php:419
+msgid "Calendar week (Monday–Sunday):"
 msgstr ""
 
 #: src/php/services/EmailDashboardPage.php:438
+#: src/php/services/EmailDashboardPage.php:457
+msgid "Recipients"
+msgstr ""
+
+#: src/php/services/EmailDashboardPage.php:438
+msgid "Unique people who received at least one email in this period."
+msgstr ""
+
+#: src/php/services/EmailDashboardPage.php:441
+msgid "One record per guidance item delivered to a student or trainer, including catch-ups and failed attempts."
+msgstr ""
+
+#: src/php/services/EmailDashboardPage.php:454
 msgid "Delivery statistics table, scrollable"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:442
+#: src/php/services/EmailDashboardPage.php:458
 msgid "Weeks Sent"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:444
+#: src/php/services/EmailDashboardPage.php:460
 msgid "First Sent"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:445
+#: src/php/services/EmailDashboardPage.php:461
 msgid "Last Sent"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:502
+#: src/php/services/EmailDashboardPage.php:518
 msgid "Test Email Delivery"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:503
+#: src/php/services/EmailDashboardPage.php:519
 msgid "Send a test email to a student, or to yourself, to confirm delivery before the weekly dispatch."
 msgstr ""
 
 #. translators: 1: date in the site's date format, 2: time in the site's time format, 3: the site timezone name
-#: src/php/services/EmailDashboardPage.php:530
+#: src/php/services/EmailDashboardPage.php:547
 #, php-format
 msgid "%1$s at %2$s (%3$s)"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:536
+#: src/php/services/EmailDashboardPage.php:553
 msgid "Not scheduled — reactivate the plugin to re-register the cron event."
 msgstr ""
 
 #. translators: 1: date in the site's date format, 2: time in the site's time format, 3: how long ago the cooldown was set
-#: src/php/services/EmailDashboardPage.php:546
+#: src/php/services/EmailDashboardPage.php:563
 #, php-format
 msgid "Active until %1$s at %2$s (set %3$s ago). The scheduled run will not send before then; \"Trigger weekly dispatch now\" ignores this."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:554
+#: src/php/services/EmailDashboardPage.php:571
 msgid "Clear — next cron dispatch will proceed"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:561
+#: src/php/services/EmailDashboardPage.php:578
 msgid "Weekly Dispatch Status"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:565
+#: src/php/services/EmailDashboardPage.php:582
 msgid "Next scheduled run"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:571
+#: src/php/services/EmailDashboardPage.php:588
 msgid "Dispatch cooldown"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:585
-#: src/php/services/EmailDashboardPage.php:607
+#: src/php/services/EmailDashboardPage.php:608
+#: src/php/services/EmailDashboardPage.php:630
 msgid "Trigger weekly dispatch now"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:617
+#: src/php/services/EmailDashboardPage.php:640
 msgid "Yes, send now"
 msgstr ""
 
 #. translators: 1: class or course name, 2: week number
-#: src/php/services/EmailDashboardPage.php:648
+#: src/php/services/EmailDashboardPage.php:671
 #, php-format
 msgid "%1$s: week %2$d"
 msgstr ""
 
 #. translators: %s: class or course name
-#: src/php/services/EmailDashboardPage.php:658
+#: src/php/services/EmailDashboardPage.php:681
 #, php-format
 msgid "%s: each student gets their own week"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:665
+#: src/php/services/EmailDashboardPage.php:688
 msgid "Nothing is due now, so this run is not expected to email anyone. It runs the weekly dispatch immediately, ahead of the schedule."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:667
+#: src/php/services/EmailDashboardPage.php:690
 msgid "Send the guidance emails listed below now? This runs the weekly dispatch immediately, ahead of the schedule."
 msgstr ""
 
 #. translators: %s: list of class or course names
-#: src/php/services/EmailDashboardPage.php:673
+#: src/php/services/EmailDashboardPage.php:696
 #, php-format
 msgid "Held for a scheduled break: %s"
 msgstr ""
 
 #. translators: %s: list of class or course names
-#: src/php/services/EmailDashboardPage.php:675
+#: src/php/services/EmailDashboardPage.php:698
 #, php-format
 msgid "Email dispatch paused: %s"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:685
+#: src/php/services/EmailDashboardPage.php:708
 msgid "Students who already received this week's email are skipped."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:719
+#: src/php/services/EmailDashboardPage.php:742
 #: src/php/templates/admin-test-email-section.php:83
 #: src/js/modules/test-all.js:131
 #: src/js/modules/test-single.js:197
 msgid "Select a student…"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:721
+#: src/php/services/EmailDashboardPage.php:745
+#: src/js/modules/test-single.js:203
+msgid "No enrolled students are subscribed to guidance emails."
+msgstr ""
+
+#: src/php/services/EmailDashboardPage.php:746
 #: src/js/modules/test-all.js:168
 msgid "Failed to load students. Please try again."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:722
+#: src/php/services/EmailDashboardPage.php:747
 #: src/js/components/timeline/PendingCatchupBanner.js:1505
 #: src/js/modules/test-email-shared.js:138
 msgid "Sending…"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:723
-#: src/php/services/EmailDashboardPage.php:784
-#: src/php/services/EmailDashboardPage.php:838
-#: src/php/services/PendingCatchupPanel.php:424
+#: src/php/services/EmailDashboardPage.php:748
+#: src/php/services/EmailDashboardPage.php:809
+#: src/php/services/EmailDashboardPage.php:863
+#: src/php/services/PendingCatchupPanel.php:450
 msgid "Send catch-up"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:724
-#: src/php/services/PendingCatchupPanel.php:221
+#: src/php/services/EmailDashboardPage.php:749
+#: src/php/services/PendingCatchupPanel.php:223
 msgid "A network error occurred. Please try again."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:725
+#: src/php/services/EmailDashboardPage.php:750
 msgid "Unknown response."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:726
+#: src/php/services/EmailDashboardPage.php:751
 #: src/php/services/ShortcodeService.php:410
 #: src/js/modules/test-all.js:38
 #: src/js/modules/test-single.js:36
 msgid "Your session has expired. Reload the page and try again."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:727
+#: src/php/services/EmailDashboardPage.php:752
 #: src/php/services/ShortcodeService.php:411
 #: src/js/modules/test-all.js:42
 #: src/js/modules/test-single.js:40
 msgid "Could not reach the server. Check your connection and try again."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:728
-#: src/php/services/EmailDashboardPage.php:787
+#: src/php/services/EmailDashboardPage.php:753
+#: src/php/services/EmailDashboardPage.php:812
 #: src/js/components/timeline/TimelineExplorer.js:1093
 #: src/js/components/timeline/TimelineExplorer.js:1493
 msgid "Close dialog"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:729
+#: src/php/services/EmailDashboardPage.php:754
 msgid "Checking which weeks will be sent…"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:730
+#: src/php/services/EmailDashboardPage.php:755
 msgid "Could not check which weeks will be sent. Please try again."
 msgstr ""
 
 #. translators: 1: a single week number, 2: due week number
-#: src/php/services/EmailDashboardPage.php:733
+#: src/php/services/EmailDashboardPage.php:758
 #, php-format
 msgid "Will send week %1$s (due week %2$s)."
 msgstr ""
 
 #. translators: 1: list of week numbers (e.g. "2 and 3"), 2: due week number
-#: src/php/services/EmailDashboardPage.php:735
+#: src/php/services/EmailDashboardPage.php:760
 #, php-format
 msgid "Will send weeks %1$s (due week %2$s)."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:749
+#: src/php/services/EmailDashboardPage.php:774
 msgid "Manual Catch-up"
 msgstr ""
 
 #. translators: %s: link to the Overview page, with the link text "Overview"
-#: src/php/services/EmailDashboardPage.php:755
+#: src/php/services/EmailDashboardPage.php:780
 #, php-format
 msgid "Students the plugin detects as behind are listed on the %s, where you can send or dismiss their catch-up. Use this tool for a student or week it did not flag, for example someone who enrolled late or was skipped by the automatic weekly dispatch."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:767
+#: src/php/services/EmailDashboardPage.php:792
 msgid "To email everyone for the current week, use Trigger weekly dispatch now above instead."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:772
+#: src/php/services/EmailDashboardPage.php:797
 msgid "Send catch-up…"
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:794
+#: src/php/services/EmailDashboardPage.php:819
 msgid "Send a catch-up email to a specific enrolled student who missed automatic delivery."
 msgstr ""
 
-#: src/php/services/EmailDashboardPage.php:819
+#: src/php/services/EmailDashboardPage.php:844
 #: src/php/templates/admin-test-email-section.php:59
 msgid "Loading…"
 msgstr ""
@@ -3435,13 +3458,13 @@ msgstr ""
 
 #: src/php/services/EnrollmentService.php:1590
 #: src/php/services/EnrollmentService.php:1671
-msgid "From now on, you'll receive weekly guidance emails to keep you on track. Good luck!"
+msgid "From now on, you'll receive weekly guidance emails to keep you on track."
 msgstr ""
 
 #. translators: %s: user display name
 #: src/php/services/EnrollmentService.php:1611
 #, php-format
-msgid "Welcome, %s!"
+msgid "Welcome, %s."
 msgstr ""
 
 #. translators: %d: week number
@@ -3631,7 +3654,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of students whose automatic catch-up email is queued
-#: src/php/services/PendingCatchupPanel.php:177
+#: src/php/services/PendingCatchupPanel.php:179
 #: src/js/components/timeline/PendingCatchupBanner.js:1139
 #, php-format,js-format
 msgid "%d automatic catch-up queued. It goes out on its own; there is nothing to send."
@@ -3639,75 +3662,75 @@ msgid_plural "%d automatic catch-ups queued. They go out on their own; there is 
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/php/services/PendingCatchupPanel.php:211
+#: src/php/services/PendingCatchupPanel.php:213
 msgid "Working…"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:212
+#: src/php/services/PendingCatchupPanel.php:214
 msgid "Catch-up sent."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:213
+#: src/php/services/PendingCatchupPanel.php:215
 msgid "Nothing was sent. This student has already received these weeks or is no longer eligible."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:214
+#: src/php/services/PendingCatchupPanel.php:216
 msgid "The email could not be sent. The failed delivery was recorded and will be retried automatically."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:215
+#: src/php/services/PendingCatchupPanel.php:217
 msgid "Dismissed — nothing was sent."
 msgstr ""
 
 #. translators: %s: student name. Read after the visible "Undo" button text.
-#: src/php/services/PendingCatchupPanel.php:219
+#: src/php/services/PendingCatchupPanel.php:221
 #, php-format
 msgid "dismissal for %s"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:220
+#: src/php/services/PendingCatchupPanel.php:222
 msgid "Restored — these weeks are pending again."
 msgstr ""
 
 #. translators: 1: number of students sent, 2: number of students in the send.
-#: src/php/services/PendingCatchupPanel.php:225
+#: src/php/services/PendingCatchupPanel.php:227
 #, php-format
 msgid "Sending stopped: %1$d of %2$d sent. Check which catch-ups went out before sending again."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:226
+#: src/php/services/PendingCatchupPanel.php:228
 #: src/js/components/timeline/PendingCatchupBanner.js:910
 msgid "Sending stopped. Check which catch-ups went out before sending again."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:227
+#: src/php/services/PendingCatchupPanel.php:229
 msgid "The send status could not be read. Check which catch-ups went out before sending again."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:228
+#: src/php/services/PendingCatchupPanel.php:230
 #: src/js/components/timeline/PendingCatchupBanner.js:950
 msgid "The send is still running in the background. Check back later to see which catch-ups went out."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:229
+#: src/php/services/PendingCatchupPanel.php:231
 msgid "Another send is already being set up. Try again in a moment."
 msgstr ""
 
 #. translators: %s: link to Email Delivery, with the link text "Email Delivery → Manual Catch-up"
-#: src/php/services/PendingCatchupPanel.php:255
+#: src/php/services/PendingCatchupPanel.php:258
 #, php-format
 msgid "To email a student or week this list does not show, use %s."
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:259
+#: src/php/services/PendingCatchupPanel.php:262
 msgid "Email Delivery → Manual Catch-up"
 msgstr ""
 
 #. translators: %s: comma-separated list of week numbers
 #. translators: %s: the {week_number} placeholder token; keep it as %s, it is filled in with the week number when the email is sent.
 #. translators: %s: week number
-#: src/php/services/PendingCatchupPanel.php:281
-#: src/php/services/PendingCatchupPanel.php:384
+#: src/php/services/PendingCatchupPanel.php:285
+#: src/php/services/PendingCatchupPanel.php:400
 #: src/php/services/traits/SettingsSanitizationTrait.php:156
 #: src/js/components/prompts/PromptEditModal.js:783
 #: src/js/components/prompts/PromptList.js:251
@@ -3720,8 +3743,8 @@ msgstr[1] ""
 #. translators: %d: number of students behind in this course
 #. translators: %d: number of students listed for this course
 #. translators: %d: number of students
-#: src/php/services/PendingCatchupPanel.php:286
-#: src/php/services/PendingCatchupPanel.php:295
+#: src/php/services/PendingCatchupPanel.php:290
+#: src/php/services/PendingCatchupPanel.php:299
 #: src/js/components/timeline/PendingCatchupBanner.js:40
 #, php-format,js-format
 msgid "%d student"
@@ -3730,7 +3753,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: students-to-send label (e.g. "3 students"), 2: number of students whose automatic catch-up is queued
-#: src/php/services/PendingCatchupPanel.php:300
+#: src/php/services/PendingCatchupPanel.php:304
 #, php-format
 msgid "%1$s · %2$d queued automatically"
 msgid_plural "%1$s · %2$d queued automatically"
@@ -3738,53 +3761,58 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: course title, 2: weeks-behind label (e.g. "Week 3" or "Weeks 3, 4"), 3: students-affected label (e.g. "5 students"). The middle dot separates two lists that would otherwise run together — "Weeks 1, 2, 3, 4, 4 students" reads ambiguously.
-#: src/php/services/PendingCatchupPanel.php:328
+#: src/php/services/PendingCatchupPanel.php:329
 #, php-format
 msgid "%1$s — %2$s · %3$s"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:339
+#: src/php/services/PendingCatchupPanel.php:348
 #: src/js/components/timeline/PendingCatchupBanner.js:1362
 msgid "Review & send"
 msgstr ""
 
 #. translators: %s: course title. Read after the visible "Review & send" link text.
-#: src/php/services/PendingCatchupPanel.php:343
+#: src/php/services/PendingCatchupPanel.php:352
 #, php-format
 msgid "catch-up emails for %s"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:355
+#: src/php/services/PendingCatchupPanel.php:367
+msgid "Detail is not available right now."
+msgstr ""
+
+#: src/php/services/PendingCatchupPanel.php:368
 msgid "Detail is not available right now — use Review & send above."
 msgstr ""
 
 #. translators: %s: number-of-students label, e.g. "5 students"
-#: src/php/services/PendingCatchupPanel.php:370
+#: src/php/services/PendingCatchupPanel.php:384
 #, php-format
 msgid "Show which students (%s)"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:378
+#: src/php/services/PendingCatchupPanel.php:392
 msgid "Weeks behind"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:401
+#: src/php/services/PendingCatchupPanel.php:409
+#: src/php/services/PendingCatchupPanel.php:427
 #: src/js/components/timeline/PendingCatchupBanner.js:244
 msgid "Automatic catch-up queued"
 msgstr ""
 
 #. translators: %s: student name. Read after the visible "Send catch-up" button text.
-#: src/php/services/PendingCatchupPanel.php:428
+#: src/php/services/PendingCatchupPanel.php:454
 #, php-format
 msgid "to %s"
 msgstr ""
 
-#: src/php/services/PendingCatchupPanel.php:432
+#: src/php/services/PendingCatchupPanel.php:458
 msgid "Dismiss"
 msgstr ""
 
 #. translators: %s: student name. Read after the visible "Dismiss" button text.
-#: src/php/services/PendingCatchupPanel.php:436
+#: src/php/services/PendingCatchupPanel.php:462
 #, php-format
 msgid "catch-up for %s"
 msgstr ""
@@ -3920,7 +3948,7 @@ msgid "Note: your workflow is set to Auto-Approve administrators' suggestions. A
 msgstr ""
 
 #: src/php/services/PendingSuggestionsPage.php:588
-#: src/php/services/WeeklyOverviewPage.php:822
+#: src/php/services/WeeklyOverviewPage.php:865
 msgid "Week"
 msgstr ""
 
@@ -4496,7 +4524,7 @@ msgid "Version number"
 msgstr ""
 
 #: src/php/services/PrivacyService.php:805
-#: src/php/services/WeeklyOverviewPage.php:825
+#: src/php/services/WeeklyOverviewPage.php:868
 #: src/js/components/prompts/PromptCreationModal.js:220
 #: src/js/components/prompts/PromptCreationModal.js:500
 #: src/js/components/prompts/PromptEditModal.js:1110
@@ -4705,7 +4733,7 @@ msgstr ""
 #: src/php/services/renderers/EmailSectionRenderer.php:72
 #: src/php/services/WeeklyDigestProvider.php:226
 #: src/php/services/WeeklyDigestProvider.php:253
-#: src/php/services/WeeklyOverviewPage.php:723
+#: src/php/services/WeeklyOverviewPage.php:764
 #, php-format
 msgid "%1$s — Week %2$d"
 msgstr ""
@@ -4749,7 +4777,7 @@ msgstr ""
 
 #: src/php/services/renderers/NavigationRenderer.php:257
 #: src/php/services/renderers/NavigationRenderer.php:399
-#: src/php/services/WeeklyOverviewPage.php:500
+#: src/php/services/WeeklyOverviewPage.php:505
 msgid "Previous week"
 msgstr ""
 
@@ -4808,7 +4836,7 @@ msgstr ""
 
 #: src/php/services/renderers/NavigationRenderer.php:330
 #: src/php/services/renderers/NavigationRenderer.php:448
-#: src/php/services/WeeklyOverviewPage.php:536
+#: src/php/services/WeeklyOverviewPage.php:543
 msgid "Next week"
 msgstr ""
 
@@ -4838,7 +4866,7 @@ msgstr ""
 
 #. translators: 1: range start date, 2: range end date
 #: src/php/services/renderers/NavigationRenderer.php:488
-#: src/php/services/WeeklyOverviewPage.php:472
+#: src/php/services/WeeklyOverviewPage.php:476
 #, php-format
 msgctxt "date range"
 msgid "%1$s – %2$s"
@@ -4918,12 +4946,12 @@ msgstr ""
 msgid "Suggest Edit"
 msgstr ""
 
-#: src/php/services/renderers/PromptRenderer.php:249
+#: src/php/services/renderers/PromptRenderer.php:251
 msgid "(opens in a new tab)"
 msgstr ""
 
 #. translators: %s: host name of the site an unlabelled attachment links to, e.g. drive.google.com.
-#: src/php/services/renderers/PromptRenderer.php:283
+#: src/php/services/renderers/PromptRenderer.php:285
 #, php-format
 msgid "Attachment on %s"
 msgstr ""
@@ -5101,7 +5129,7 @@ msgid "Suggest Edit to Guidance"
 msgstr ""
 
 #: src/php/services/renderers/TrainerShortcodeRenderer.php:558
-#: src/php/services/WeeklyOverviewPage.php:842
+#: src/php/services/WeeklyOverviewPage.php:885
 #: src/js/components/prompts/PromptCreationModal.js:358
 #: src/js/components/prompts/PromptEditModal.js:822
 #: src/js/components/timeline/TimelineEditModal.js:63
@@ -5453,10 +5481,6 @@ msgstr ""
 msgid "Submitted ✓"
 msgstr ""
 
-#: src/php/services/ShortcodeService.php:397
-msgid "Edit suggestion submitted successfully!"
-msgstr ""
-
 #: src/php/services/ShortcodeService.php:399
 msgid "Subject is required."
 msgstr ""
@@ -5781,119 +5805,119 @@ msgid "Here is your guidance for %1$s of %2$s:"
 msgstr ""
 
 #. translators: 1: date range of the next dispatch week, e.g. "1 Oct 2026 – 7 Oct 2026", 2: week number
-#: src/php/services/WeeklyOverviewPage.php:512
+#: src/php/services/WeeklyOverviewPage.php:518
 #, php-format
 msgid "Next dispatch: %1$s · Week %2$d"
 msgstr ""
 
 #. translators: %s: date range of the next dispatch week, e.g. "1 Oct 2026 – 7 Oct 2026".
-#: src/php/services/WeeklyOverviewPage.php:518
+#: src/php/services/WeeklyOverviewPage.php:524
 #, php-format
 msgid "Next dispatch: %s"
 msgstr ""
 
 #. translators: %s: date range of the dispatch week, e.g. "1 Oct 2026 – 7 Oct 2026".
-#: src/php/services/WeeklyOverviewPage.php:521
+#: src/php/services/WeeklyOverviewPage.php:527
 #, php-format
 msgid "Dispatch week: %s"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:553
+#: src/php/services/WeeklyOverviewPage.php:561
 msgid "Back to upcoming dispatch"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:560
+#: src/php/services/WeeklyOverviewPage.php:568
 msgid "The dispatch week starts on your dispatch day (see Settings → Schedule); Email Delivery → Analytics groups by calendar week instead."
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:584
-msgid "All / none"
-msgstr ""
-
-#: src/php/services/WeeklyOverviewPage.php:616
-msgid "Clear filters"
-msgstr ""
-
-#: src/php/services/WeeklyOverviewPage.php:650
-#: src/php/services/WeeklyOverviewPage.php:759
+#: src/php/services/WeeklyOverviewPage.php:594
+#: src/php/services/WeeklyOverviewPage.php:800
 msgid "Paused"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:664
+#: src/php/services/WeeklyOverviewPage.php:608
 msgid "No prompts scheduled for this week. No active timelines cover this date range."
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:696
+#: src/php/services/WeeklyOverviewPage.php:659
+msgid "All / none"
+msgstr ""
+
+#: src/php/services/WeeklyOverviewPage.php:691
+msgid "Clear filters"
+msgstr ""
+
+#: src/php/services/WeeklyOverviewPage.php:734
 msgid "Weekly delivery table, scrollable"
 msgstr ""
 
 #. translators: %s = the name of the break period, e.g. "Spring"
-#: src/php/services/WeeklyOverviewPage.php:766
+#: src/php/services/WeeklyOverviewPage.php:807
 #, php-format
 msgid "Break: %s"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:770
+#: src/php/services/WeeklyOverviewPage.php:811
 #: src/js/components/timeline/TimelineModal.js:1331
 msgid "Break"
 msgstr ""
 
 #. translators: %s: the dispatch date of the week that holds today, e.g. "1 Oct 2026".
-#: src/php/services/WeeklyOverviewPage.php:777
+#: src/php/services/WeeklyOverviewPage.php:818
 #, php-format
 msgid "Current teaching week · dispatch %s"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:782
+#: src/php/services/WeeklyOverviewPage.php:823
 msgid "Past week"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:784
+#: src/php/services/WeeklyOverviewPage.php:825
 msgid "Scheduled"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:790
+#: src/php/services/WeeklyOverviewPage.php:832
 msgid "View"
 msgstr ""
 
 #. translators: 1: prompt subject, 2: course name. Read by screen readers after the visible "View" button label, so each row's button has a distinct name.
-#: src/php/services/WeeklyOverviewPage.php:794
+#: src/php/services/WeeklyOverviewPage.php:836
 #, php-format
 msgid "prompt: %1$s (%2$s)"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:820
-#: src/php/services/WeeklyOverviewPage.php:841
+#: src/php/services/WeeklyOverviewPage.php:863
+#: src/php/services/WeeklyOverviewPage.php:884
 msgid "Prompt details"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:826
+#: src/php/services/WeeklyOverviewPage.php:869
 msgid "No prompt body provided."
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:827
-#: src/php/services/WeeklyOverviewPage.php:849
+#: src/php/services/WeeklyOverviewPage.php:870
+#: src/php/services/WeeklyOverviewPage.php:892
 msgid "Edit in Timelines & Prompts"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:828
-#: src/php/services/WeeklyOverviewPage.php:848
+#: src/php/services/WeeklyOverviewPage.php:871
+#: src/php/services/WeeklyOverviewPage.php:891
 #: src/js/components/timeline/TimelineExplorer.js:1122
 msgid "Close"
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:868
+#: src/php/services/WeeklyOverviewPage.php:911
 #: src/js/utils/audience.js:16
 msgid "Student + Trainer"
 msgstr ""
 
 #. translators: 1: week date range, 2: week number, 3: class or course name
-#: src/php/services/WeeklyOverviewPage.php:897
+#: src/php/services/WeeklyOverviewPage.php:941
 #, php-format
 msgid "No prompts scheduled for %1$s. Week %2$d of %3$s has no prompt yet."
 msgstr ""
 
-#: src/php/services/WeeklyOverviewPage.php:913
+#: src/php/services/WeeklyOverviewPage.php:962
 msgid "Add prompt in Timelines & Prompts"
 msgstr ""
 
@@ -6007,6 +6031,14 @@ msgstr ""
 msgid "The request failed. Please try again."
 msgstr ""
 
+#: src/js/admin-new.js:109
+msgid "Pending edit suggestions"
+msgstr ""
+
+#: src/js/admin-new.js:116
+msgid "Timelines and prompts"
+msgstr ""
+
 #: src/js/admin-new.js:139
 msgid "The workspace could not be loaded. Please reload the page. If the problem continues, check the browser console and contact the site administrator."
 msgstr ""
@@ -6071,20 +6103,30 @@ msgstr ""
 msgid "%s (timeline running)"
 msgstr ""
 
-#: src/js/components/ErrorBoundary.js:71
-msgid "Something went wrong"
+#: src/js/components/ErrorBoundary.js:112
+msgid "Reloading clears what you typed. Copy your text first:"
 msgstr ""
 
-#: src/js/components/ErrorBoundary.js:76
-msgid "An unexpected error occurred while rendering this component. Reloading the page may fix it; if the problem continues, please report it to the site administrator."
+#. translators: %s: name of the part of the page that failed, e.g. "Timelines and prompts"
+#: src/js/components/ErrorBoundary.js:152
+#, js-format
+msgid "%s could not be shown"
 msgstr ""
 
-#: src/js/components/ErrorBoundary.js:93
+#: src/js/components/ErrorBoundary.js:155
+msgid "This section could not be shown"
+msgstr ""
+
+#: src/js/components/ErrorBoundary.js:163
+msgid "An error stopped this part of the page; the rest of the page still works. Reload the page to try again. If it happens again, tell your site administrator."
+msgstr ""
+
+#: src/js/components/ErrorBoundary.js:181
 msgid "Error Details"
 msgstr ""
 
-#: src/js/components/ErrorBoundary.js:118
-msgid "Reload Page"
+#: src/js/components/ErrorBoundary.js:206
+msgid "Reload page"
 msgstr ""
 
 #: src/js/components/PendingEdits.js:55
@@ -6906,18 +6948,6 @@ msgstr ""
 msgid "Timeline updated."
 msgstr ""
 
-#: src/js/components/timeline/TimelineForm.js:206
-#: src/js/components/timeline/TimelineModal.js:826
-#: src/js/utils/format.js:14
-msgid "Fixed period"
-msgstr ""
-
-#: src/js/components/timeline/TimelineForm.js:211
-#: src/js/components/timeline/TimelineModal.js:831
-#: src/js/utils/format.js:15
-msgid "Rolling"
-msgstr ""
-
 #: src/js/components/timeline/TimelineForm.js:288
 msgid "Updating…"
 msgstr ""
@@ -7268,11 +7298,7 @@ msgstr[1] ""
 msgid "Loading recipients…"
 msgstr ""
 
-#: src/js/modules/test-single.js:203
-msgid "No enrolled students"
-msgstr ""
-
-#: src/js/modules/test-single.js:211
+#: src/js/modules/test-single.js:214
 msgid "Error loading recipients"
 msgstr ""
 

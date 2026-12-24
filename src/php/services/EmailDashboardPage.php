@@ -210,6 +210,9 @@ final class EmailDashboardPage {
 	 * screen's own markup. Only the two report tabs print; anything else renders
 	 * Send & Status.
 	 *
+	 * The print view loads none of the screen's scripts, so the report is read-only: the figures
+	 * without the filter, send and catch-up controls (R-05).
+	 *
 	 * @param string $tab `activity` or `analytics`.
 	 */
 	public function render_report( string $tab ): void {
@@ -221,7 +224,8 @@ final class EmailDashboardPage {
 		$this->render_tab(
 			'analytics' === $tab ? 'analytics' : 'activity',
 			$this->courses(),
-			$this->tracking->get_global_delivery_stats()
+			$this->tracking->get_global_delivery_stats(),
+			true
 		);
 	}
 
@@ -251,14 +255,15 @@ final class EmailDashboardPage {
 	 * @param string $tab        `activity`, `analytics` or `test`.
 	 * @param array  $courses    Lightweight course objects.
 	 * @param array  $global_all All-time global delivery stats.
+	 * @param bool   $read_only  True for the print view: no controls.
 	 */
-	private function render_tab( string $tab, array $courses, array $global_all ): void {
+	private function render_tab( string $tab, array $courses, array $global_all, bool $read_only = false ): void {
 		if ( 'analytics' === $tab ) {
-			$this->render_analytics_tab( $courses, $global_all );
+			$this->render_analytics_tab( $courses, $global_all, $read_only );
 		} elseif ( 'test' === $tab ) {
 			$this->render_test_email_section( $courses );
 		} else {
-			$this->render_activity_tab( $courses, $global_all );
+			$this->render_activity_tab( $courses, $global_all, $read_only );
 		}
 	}
 
@@ -267,9 +272,10 @@ final class EmailDashboardPage {
 	 *
 	 * @param array $courses    Lightweight course objects.
 	 * @param array $global_all All-time global delivery stats.
+	 * @param bool  $read_only  True for the print view: the figures and schedule, no send controls.
 	 * @return void
 	 */
-	private function render_activity_tab( array $courses, array $global_all ): void {
+	private function render_activity_tab( array $courses, array $global_all, bool $read_only = false ): void {
 		$failed = (int) ( $global_all['failed'] ?? 0 );
 
 		echo '<div class="dcc-settings-panel">';
@@ -285,8 +291,10 @@ final class EmailDashboardPage {
 
 		// L-10: with nothing to send, say why and leave both actions visible but disabled.
 		$notice_id = $this->render_nothing_to_send_notice( $courses );
-		$this->render_dispatch_section( $notice_id );
-		$this->render_manual_catchup_section( $courses, $notice_id );
+		$this->render_dispatch_section( $notice_id, $read_only );
+		if ( ! $read_only ) {
+			$this->render_manual_catchup_section( $courses, $notice_id );
+		}
 	}
 
 	/**
@@ -348,9 +356,10 @@ final class EmailDashboardPage {
 	 *
 	 * @param array $courses    Lightweight course objects.
 	 * @param array $global_all All-time global delivery stats, already read by the caller.
+	 * @param bool  $read_only  True for the print view: the chosen week as text, no filter form.
 	 * @return void
 	 */
-	private function render_analytics_tab( array $courses, array $global_all ): void {
+	private function render_analytics_tab( array $courses, array $global_all, bool $read_only = false ): void {
 		$available_weeks = $this->tracking->get_available_weeks();
 
 		// Determine selected week (date range).
@@ -384,36 +393,43 @@ final class EmailDashboardPage {
 		// Filter + global KPI panel.
 		echo '<div class="dcc-settings-panel">';
 
-		// Week filter form.
-		$page_url = admin_url( 'admin.php?page=dantian-course-cadence-emails' );
-		echo '<form method="get" action="' . esc_url( $page_url ) . '" class="dcc-year-filter">';
-		echo '<input type="hidden" name="page" value="dantian-course-cadence-emails" />';
-		echo '<input type="hidden" name="tab" value="analytics" />';
-		printf( '<label for="dcc-week-filter"><strong>%s</strong> </label>', esc_html__( 'Calendar week (Monday–Sunday):', 'dantian-course-cadence' ) );
-		echo '<select id="dcc-week-filter" name="week_start">';
-		printf(
-			'<option value="all"%s>%s</option>',
-			selected( $selected_week_start, 'all', false ),
-			esc_html__( 'All Weeks', 'dantian-course-cadence' )
-		);
+		// Week filter: a form on the screen, the chosen week as text on the print view.
+		$week_options = [ 'all' => __( 'All Weeks', 'dantian-course-cadence' ) ];
 		foreach ( $available_weeks as $wk ) {
 			// Calendar dates, not instants: the end label is the previous calendar day (exclusive end).
 			$end_day = \DateTimeImmutable::createFromFormat( '!Y-m-d', substr( (string) $wk['week_end'], 0, 10 ), new \DateTimeZone( 'UTC' ) );
-			$label   = sprintf(
+
+			$week_options[ (string) $wk['week_start'] ] = sprintf(
 				'%s – %s',
 				DateHelper::format_calendar_date( (string) $wk['week_start'] ),
 				$end_day ? DateHelper::format_calendar_date( $end_day->modify( '-1 day' )->format( 'Y-m-d' ) ) : ''
 			);
-			printf(
-				'<option value="%s"%s>%s</option>',
-				esc_attr( $wk['week_start'] ),
-				selected( $selected_week_start, $wk['week_start'], false ),
-				esc_html( $label )
-			);
 		}
-		echo '</select>';
-		printf( ' <button type="submit" class="button">%s</button>', esc_html__( 'Filter', 'dantian-course-cadence' ) );
-		echo '</form>';
+		if ( $read_only ) {
+			printf(
+				'<p class="dcc-report-scope"><strong>%s</strong> %s</p>',
+				esc_html__( 'Calendar week (Monday–Sunday):', 'dantian-course-cadence' ),
+				esc_html( $week_options[ $selected_week_start ] ?? $week_options['all'] )
+			);
+		} else {
+			$page_url = admin_url( 'admin.php?page=dantian-course-cadence-emails' );
+			echo '<form method="get" action="' . esc_url( $page_url ) . '" class="dcc-year-filter">';
+			echo '<input type="hidden" name="page" value="dantian-course-cadence-emails" />';
+			echo '<input type="hidden" name="tab" value="analytics" />';
+			printf( '<label for="dcc-week-filter"><strong>%s</strong> </label>', esc_html__( 'Calendar week (Monday–Sunday):', 'dantian-course-cadence' ) );
+			echo '<select id="dcc-week-filter" name="week_start">';
+			foreach ( $week_options as $week_value => $week_text ) {
+				printf(
+					'<option value="%s"%s>%s</option>',
+					esc_attr( $week_value ),
+					selected( $selected_week_start, $week_value, false ),
+					esc_html( $week_text )
+				);
+			}
+			echo '</select>';
+			printf( ' <button type="submit" class="button">%s</button>', esc_html__( 'Filter', 'dantian-course-cadence' ) );
+			echo '</form>';
+		}
 
 		// Global summary cards.
 		echo '<div class="dcc-dashboard-cards dcc-card-grid">';
@@ -513,15 +529,16 @@ final class EmailDashboardPage {
 	 *
 	 * @since 1.0.0
 	 * @param string $blocked_by Id of the notice saying why nothing can be sent, or '' when a send can go ahead.
+	 * @param bool   $read_only  True for the print view: the schedule and cooldown, no trigger or dialog.
 	 * @return void
 	 */
-	private function render_dispatch_section( string $blocked_by = '' ): void {
+	private function render_dispatch_section( string $blocked_by = '', bool $read_only = false ): void {
 		$nonce          = wp_create_nonce( 'dhcc_trigger_dispatch' );
 		$next_scheduled = wp_next_scheduled( 'dantian_course_cadence_weekly_guidance_dispatch' );
 		$rate_transient = get_transient( 'dhcc_last_email_dispatch' );
 		// 2E-003: the confirmation names what a run now would send. With a notice saying nothing can
 		// be sent the trigger is disabled and the dialog never opens, so the plan is not computed.
-		$confirm_html = '' === $blocked_by ? $this->dispatch_confirm_html() : '';
+		$confirm_html = '' === $blocked_by && ! $read_only ? $this->dispatch_confirm_html() : '';
 
 		// Next cron run.
 		if ( $next_scheduled ) {
@@ -575,6 +592,12 @@ final class EmailDashboardPage {
 					</td>
 				</tr>
 			</table>
+			<?php
+			if ( $read_only ) {
+				echo '</div>';
+				return;
+			}
+			?>
 
 			<div style="margin-block-start:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
 				<button type="button" id="dcc-trigger-dispatch" class="button dcc-inline-icon-btn"
@@ -717,7 +740,9 @@ final class EmailDashboardPage {
 			'catchupNonce' => wp_create_nonce( 'dhcc_manual_catchup' ),
 			'i18n'         => [
 				'selectStudent'     => __( 'Select a student…', 'dantian-course-cadence' ),
-				'noStudents'        => $labels['no_students'],
+				// R-04: the list holds only students who still receive this course's emails, so an empty
+				// one does not mean nobody is enrolled (the `no_students` label's claim).
+				'noStudents'        => __( 'No enrolled students are subscribed to guidance emails.', 'dantian-course-cadence' ),
 				'loadError'         => __( 'Failed to load students. Please try again.', 'dantian-course-cadence' ),
 				'sending'           => __( 'Sending…', 'dantian-course-cadence' ),
 				'sendLabel'         => __( 'Send catch-up', 'dantian-course-cadence' ),

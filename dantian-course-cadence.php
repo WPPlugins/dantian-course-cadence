@@ -3,7 +3,7 @@
  * Plugin Name: Dantian Course Cadence
  * Plugin URI: https://studio.dantianhealth.com.au/plugins/course-cadence/
  * Description: Plan, schedule, and deliver structured weekly guidance for cohort courses. Integrates with Tutor LMS and LifterLMS, or runs standalone.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Dantian Health Digital Wellness
  * Author URI: https://studio.dantianhealth.com.au
  * License: GPL-2.0-or-later
@@ -29,7 +29,7 @@ if ( ! defined( 'DHCC_PLUGIN_DIR' ) ) {
 }
 
 if ( ! defined( 'DHCC_PLUGIN_VERSION' ) ) {
-	define( 'DHCC_PLUGIN_VERSION', '1.0.0' );
+	define( 'DHCC_PLUGIN_VERSION', '1.0.1' );
 }
 
 if ( ! defined( 'DHCC_PLUGIN_SLUG' ) ) {

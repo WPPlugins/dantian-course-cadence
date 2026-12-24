@@ -1587,7 +1587,7 @@ final class EnrollmentService {
 		if ( ! $pending ) {
 			$sections[] = sprintf(
 				'<p>%s</p>',
-				esc_html__( 'From now on, you\'ll receive weekly guidance emails to keep you on track. Good luck!', 'dantian-course-cadence' )
+				esc_html__( 'From now on, you\'ll receive weekly guidance emails to keep you on track.', 'dantian-course-cadence' )
 			);
 		}
 
@@ -1608,7 +1608,7 @@ final class EnrollmentService {
 			'<p>%s</p>',
 			sprintf(
 				/* translators: %s: user display name */
-				esc_html__( 'Welcome, %s!', 'dantian-course-cadence' ),
+				esc_html__( 'Welcome, %s.', 'dantian-course-cadence' ),
 				esc_html( $user->display_name )
 			) . ' ' . esc_html( CourseHelper::count_label( count( $course_sections ), 'catchup_enrolled' ) )
 		);
@@ -1668,7 +1668,7 @@ final class EnrollmentService {
 
 		$sections[] = sprintf(
 			'<p>%s</p>',
-			esc_html__( 'From now on, you\'ll receive weekly guidance emails to keep you on track. Good luck!', 'dantian-course-cadence' )
+			esc_html__( 'From now on, you\'ll receive weekly guidance emails to keep you on track.', 'dantian-course-cadence' )
 		);
 
 		return apply_filters( 'dantian_course_cadence_catchup_email_body_consolidated', implode( "\n", $sections ), $course_sections, $user );

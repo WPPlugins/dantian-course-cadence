@@ -184,7 +184,7 @@
 }
 
 .dcc-course-selector label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-course-selector select {
@@ -204,7 +204,7 @@
 }
 
 .dcc-year-filter label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-year-filter select {
@@ -229,7 +229,7 @@
 	padding-inline-start: 18px;
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--dcc-spacing-2xs);
 }
 
 /* ==========================================================================
@@ -329,7 +329,7 @@
 	background: var(--dcc-bg-primary);
 	border-color: var(--dcc-border);
 	border-bottom-color: var(--dcc-bg-primary);
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-settings-tab:focus-visible {
@@ -339,6 +339,34 @@
 
 .dcc-settings-tab-body {
 	margin-top: var(--dcc-spacing-lg);
+}
+
+/* Count badge on a tab (AdminPageHelpers::count_badge(), e.g. the failed-email count on
+   Email Delivery → Analytics). Core styles .awaiting-mod only inside #adminmenu, so out
+   here it rendered as a bare number ("Analytics 2"). Same pill as core's menu badge;
+   white on #d63638 is 4.6:1. */
+.dcc-settings-tab .awaiting-mod {
+	display: inline-block;
+	box-sizing: border-box;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	margin-inline-start: var(--dcc-spacing-2xs);
+	border-radius: 10px;
+	background: #d63638;
+	color: #fff;
+	font-size: 12px;
+	font-weight: var(--dcc-font-weight-semibold);
+	line-height: 20px;
+	text-align: center;
+	vertical-align: 1px;
+}
+
+@media (forced-colors: active) {
+
+	.dcc-settings-tab .awaiting-mod {
+		border: 1px solid CanvasText;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -491,7 +519,7 @@
 
 .dcc-settings-collapsible > summary {
 	padding: 0.6rem 1rem;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	cursor: pointer;
 	list-style-position: inside;
 }
@@ -585,7 +613,7 @@
 }
 
 .dcc-form-row label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -627,7 +655,7 @@
 
 .dcc-diff-section,
 .dcc-diff-reason {
-	margin-bottom: 8px;
+	margin-bottom: var(--dcc-spacing-xs);
 }
 
 .dcc-diff-reason p {
@@ -642,7 +670,7 @@
 	font-size: var(--dcc-text-xs);
 	text-transform: uppercase;
 	color: var(--dcc-text-secondary);
-	margin-bottom: 4px;
+	margin-bottom: var(--dcc-spacing-2xs);
 }
 
 .dcc-diff-inline {
@@ -692,7 +720,7 @@
 
 .dcc-diff-details .dcc-diff-inline {
 	margin-top: 6px;
-	padding: 8px;
+	padding: var(--dcc-spacing-xs);
 	background: var(--dcc-bg-secondary);
 	border: 1px solid var(--dcc-border-light);
 	border-radius: 4px;
@@ -806,7 +834,7 @@
 }
 
 .dcc-stat-label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -863,7 +891,7 @@
 .dcc-section-header h2 {
 	margin: 0 0 var(--dcc-spacing-xs) 0;
 	font-size: 1.375rem;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -913,7 +941,7 @@
 .dcc-prompt-list-container h3 {
 	margin: 0 0 var(--dcc-spacing-md) 0;
 	font-size: 1.125rem;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -1026,7 +1054,7 @@
 
 .dcc-weekly-filter .description {
 	flex-basis: 100%;
-	margin-top: 4px;
+	margin-top: var(--dcc-spacing-2xs);
 }
 
 .dcc-course-count {
@@ -1137,7 +1165,7 @@
 	color: var(--dcc-text-secondary);
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-weekly-modal-value {
@@ -1202,7 +1230,7 @@
 	}
 
 	.dcc-weekly-prompt-modal .dcc-modal-body {
-		padding: 12px;
+		padding: var(--dcc-spacing-sm);
 	}
 
 	.dcc-weekly-modal-summary {
@@ -1379,4 +1407,22 @@
 .wp-list-table.audit-logs .column-details {
 	width: 26%;
 	overflow-wrap: anywhere;
+}
+
+/* WCAG 2.5.8 floor on the Overview and Pending Suggestions screens (design handoff 2026-11-29,
+   DH-A1): the standalone links, the count links in the Edit Suggestions Summary and the
+   disclosures measured 6-20px tall. Admin keeps core's control sizes; only the floor is added. */
+.dcc-pending-course__detail > summary,
+.dcc-diff-details summary {
+	min-block-size: var(--dcc-target-floor);
+}
+
+.dcc-activity-viewall a,
+.dcc-suggestions-log-link a,
+.dcc-edit-stats a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-block-size: var(--dcc-target-floor);
+	min-inline-size: var(--dcc-target-floor);
 }

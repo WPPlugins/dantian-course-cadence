@@ -185,8 +185,10 @@ final class PromptRenderer {
 				? sprintf( '<footer class="dcc-prompt__actions">%s</footer>', $edit_button )
 				: '';
 
-			// The body is printed as render_prompt_body() returns it: the author body narrowed to the
-			// prompt allow-list (PromptContent), then the trusted, pre-escaped linked-lessons markup.
+			// render_prompt_body() returns the author body narrowed to the prompt allow-list
+			// (PromptContent), then the trusted, pre-escaped linked-lessons markup. wpautop() turns the
+			// blank lines and line breaks of plain-text guidance into markup, as the emails do
+			// (EmailSectionRenderer::prompt_block()); a body already in block HTML is left as it is.
 			$output .= sprintf(
 				'<article class="dcc-prompt" data-audience="%1$s" data-prompt-id="%2$d" aria-labelledby="dcc-prompt-%2$d-title">
                     <header>
@@ -204,7 +206,7 @@ final class PromptRenderer {
 				esc_html( $subject ),
 				$course_badge,
 				$suggestion_badge,
-				$body,
+				wpautop( $body ),
 				$this->render_attachments( $attachments ),
 				$actions
 			);

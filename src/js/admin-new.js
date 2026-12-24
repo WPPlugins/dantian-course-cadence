@@ -106,14 +106,14 @@ const GuidanceApp = () =>
 		}),
 		createElement(
 			ErrorBoundary,
-			null,
+			{ area: __('Pending edit suggestions', 'dantian-course-cadence') },
 			createElement(PendingEdits, {
 				fetchJSON,
 			})
 		),
 		createElement(
 			ErrorBoundary,
-			null,
+			{ area: __('Timelines and prompts', 'dantian-course-cadence') },
 			createElement(TimelineExplorer, {
 				fetchJSON,
 				postJSON,

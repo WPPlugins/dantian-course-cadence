@@ -121,6 +121,26 @@ final class CourseYearResolver {
 	}
 
 	/**
+	 * Print the filter in force as text, for a read-only (printed) report (R-05).
+	 *
+	 * @param string $filter_year  Selected year, or 'all'.
+	 * @param string $item_label   The provider's "Course:" / "Class:" label.
+	 * @param string $item_text    The selected course(s), or the all/active-only phrase.
+	 * @param string $shown_phrase The shown count as a whole phrase ("1 class").
+	 * @return void
+	 */
+	public static function render_report_scope( string $filter_year, string $item_label, string $item_text, string $shown_phrase ): void {
+		printf(
+			'<p class="dcc-report-scope"><strong>%1$s</strong> %2$s · <strong>%3$s</strong> %4$s · %5$s</p>',
+			esc_html__( 'Year:', 'dantian-course-cadence' ),
+			esc_html( 'all' === $filter_year ? __( 'All Years', 'dantian-course-cadence' ) : $filter_year ),
+			esc_html( $item_label ),
+			esc_html( $item_text ),
+			esc_html( $shown_phrase )
+		);
+	}
+
+	/**
 	 * Print the scope line and the all-years link every PHP year filter shares (2E-008).
 	 *
 	 * The link carries the same `button-link` class as the workspace picker's button, so the

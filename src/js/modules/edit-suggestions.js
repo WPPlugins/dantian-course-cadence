@@ -384,7 +384,7 @@ export const initEditSuggestions = () => {
 				response.message ||
 					frontendConfig.get(
 						'submitSuccess',
-						'Edit suggestion submitted successfully!'
+						'Your edit suggestion has been submitted for review.'
 					),
 				false
 			);

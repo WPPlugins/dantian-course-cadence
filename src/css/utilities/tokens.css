@@ -100,6 +100,15 @@
 	--dcc-spacing-28: 28px;
 	--dcc-spacing-xl: 32px;
 
+	/* Touch and reading (.claude/rules/css/wordpress.md > Touch, motion and feedback; Reading):
+	   the frontend tap-target minimum, the WCAG 2.5.8 floor every surface keeps, the prose
+	   measure (set on the text element, never the page) and the pressed-state duration. */
+	--dcc-target-min: 44px;
+	--dcc-target-floor: 24px;
+	--dcc-measure: 65ch;
+	--dcc-duration-press: 80ms;
+	--dcc-font-weight-semibold: 600;
+
 	/* Border Radius - Responsive */
 	--dcc-radius-sm: 3px;
 	--dcc-radius-md: 4px;
@@ -112,12 +121,10 @@
 	--dcc-shadow-lg: 0 10px 20px rgba(0, 0, 0, 0.15);
 	--dcc-shadow-surface-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
 	--dcc-shadow-surface-lg: 0 12px 25px rgba(0, 0, 0, 0.05);
-	--dcc-shadow-surface-hover: 0 4px 12px rgba(0, 0, 0, 0.1);
 	--dcc-shadow-brand-hover: 0 4px 12px rgba(15, 92, 117, 0.3); /* brand teal — was a generic AI-purple glow (AI-Slop review 2026-06-20) */
 	--dcc-shadow-card-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
 	--dcc-shadow-card-md: 0 4px 16px rgba(0, 0, 0, 0.08);
 	--dcc-shadow-card-lg: 0 6px 24px rgba(0, 0, 0, 0.1);
-	--dcc-shadow-card-hover: 0 8px 28px rgba(0, 0, 0, 0.12);
 
 	/* White Alpha Overlays */
 	--dcc-overlay-white-15: rgba(255, 255, 255, 0.15);

@@ -14,7 +14,7 @@
 	padding: 4px var(--dcc-spacing-sm);
 	border-radius: 20px;
 	font-size: var(--dcc-text-xs);
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	text-transform: uppercase;
 	letter-spacing: 0.5px;
 	line-height: 1;
@@ -103,7 +103,7 @@
 	padding: 4px var(--dcc-spacing-sm);
 	border-radius: var(--dcc-radius-xl);
 	font-size: 0.85em;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	margin-inline-start: var(--dcc-spacing-sm);
 }
 

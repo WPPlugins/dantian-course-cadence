@@ -487,7 +487,7 @@ final class PendingSuggestionsPage {
 
 		// 2E-007: this page is the queue; suggestions already reviewed are recorded in the Activity log.
 		printf(
-			'<p class="description"><a href="%s">%s</a></p>',
+			'<p class="description dcc-suggestions-log-link"><a href="%s">%s</a></p>',
 			esc_url( AuditLogPage::edit_suggestions_url() ),
 			esc_html__( 'Reviewed suggestions are recorded in the Activity log →', 'dantian-course-cadence' )
 		);

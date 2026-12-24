@@ -39,7 +39,7 @@
 }
 
 .dcc-pending-banner__text {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-pending-panel {
@@ -80,12 +80,12 @@
 
 .dcc-pending-th__label {
 	display: block;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-pending-name {
 	display: block;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -140,7 +140,7 @@
 }
 
 .dcc-pending-dismissed__summary {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 	cursor: pointer;
 }

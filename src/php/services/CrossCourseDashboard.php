@@ -268,11 +268,13 @@ final class CrossCourseDashboard {
 	 * Render one Overview tab's report body — no wrap, heading or tab nav.
 	 *
 	 * Shared by render_page() and the standalone print view (AdminPrintView), so the
-	 * printed report is the screen's own markup, not a copy of it.
+	 * printed report is the screen's own markup, not a copy of it. The print view loads none of the
+	 * screen's scripts, so it asks for the read-only report: same figures, no controls (R-05).
 	 *
-	 * @param string $tab `courses`, `week` or `log`; anything else renders `courses`.
+	 * @param string $tab       `courses`, `week` or `log`; anything else renders `courses`.
+	 * @param bool   $read_only True for the print view: the filter as text, no forms or buttons.
 	 */
-	public function render_report( string $tab ): void {
+	public function render_report( string $tab, bool $read_only = false ): void {
 		// Defense-in-depth: public now that the print view calls it too.
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
@@ -281,7 +283,7 @@ final class CrossCourseDashboard {
 		if ( 'week' === $tab ) {
 			echo '<div class="dcc-settings-panel">';
 			require_once DHCC_PLUGIN_DIR . '/src/php/services/WeeklyOverviewPage.php';
-			( new WeeklyOverviewPage() )->render_within_host( $this->current_slug(), 'week' );
+			( new WeeklyOverviewPage() )->render_within_host( $this->current_slug(), 'week', $read_only );
 			echo '</div>';
 		} elseif ( 'log' === $tab ) {
 			// M3: the audit trail is the Activity log tab. Its own GET filter form posts back to this tab.
@@ -289,7 +291,7 @@ final class CrossCourseDashboard {
 			( new AuditLogPage() )->render_log_table( $this->current_slug(), 'log' );
 			echo '</div>';
 		} else {
-			$this->render_courses_tab();
+			$this->render_courses_tab( $read_only );
 		}
 	}
 
@@ -373,8 +375,10 @@ final class CrossCourseDashboard {
 
 	/**
 	 * Render the "All courses" tab (the cross-course dashboard).
+	 *
+	 * @param bool $read_only True for the print view: the filter as text, no forms or buttons.
 	 */
-	private function render_courses_tab(): void {
+	private function render_courses_tab( bool $read_only = false ): void {
 		$labels      = CourseHelper::labels();
 		$provider    = Providers\LmsProviderRegistry::active();
 		$all_courses = [];
@@ -524,13 +528,20 @@ final class CrossCourseDashboard {
 		// Zero-state (W6): nothing is set up yet — guide the operator to the
 		// three first-run steps instead of showing empty cards and tables.
 		if ( 0 === $total_courses ) {
+			if ( $read_only ) {
+				echo '<p>' . esc_html( $labels['not_found'] ) . '</p>';
+				return;
+			}
 			$this->render_empty_state();
 			return;
 		}
 
 		// Classes exist but go-live is unfinished: keep the same checklist Settings shows,
 		// as a compact strip, until SetupProgress::is_complete() (one gate for both screens).
-		$this->render_setup_strip();
+		// It is a to-do list with its own buttons, not report content, so it is not printed.
+		if ( ! $read_only ) {
+			$this->render_setup_strip();
+		}
 
 		// Pending catch-ups callout (2026-07-23): students behind on guidance
 		// must be visible from the landing page — previously the only surface
@@ -538,74 +549,21 @@ final class CrossCourseDashboard {
 		// invisible unless the operator happens to open that course.
 		$pending_service = new PendingCatchupService();
 		$pending_totals  = $pending_service->get_pending_totals();
-		PendingCatchupPanel::render( $pending_totals, $scope_ids );
+		PendingCatchupPanel::render( $pending_totals, $scope_ids, $read_only );
 
 		// Filter + KPI panel.
 		echo '<div class="dcc-settings-panel">';
 
-		// Year + course filter form.
-		$page_url = add_query_arg( [ 'page' => $this->current_slug() ], admin_url( 'admin.php' ) );
-		echo '<form method="get" action="' . esc_url( $page_url ) . '" class="dcc-year-filter" aria-label="' . esc_attr( $labels['filter_aria'] ) . '">';
-		echo '<input type="hidden" name="page" value="' . esc_attr( $this->current_slug() ) . '" />';
-		echo '<input type="hidden" name="tab" value="courses" />';
-
-		// Year dropdown (shared with the Next dispatch tab).
-		CourseYearResolver::render_year_select( $filter_year, $available_years );
-
-		// Course dropdown. Always enabled (R-01): every class is an option and carries the years it
-		// belongs to, and the ones outside the chosen year are hidden and disabled, so the no-JS view
-		// lists only that year's classes while the script re-shows them when the year changes.
-		printf( ' <label for="dcc-course-filter"><strong>%s</strong> </label>', esc_html( $labels['filter_label'] ) );
-		echo '<select id="dcc-course-filter" name="course_id">';
-		// R-5: both defaults are filter SCOPES, not a "pick a course" prompt, so phrase them
-		// as a parallel pair of selector choices ("All courses" / "Active courses only")
-		// rather than the declarative "Courses with active timelines" that read as a mode label.
-		// "All courses" (0) is the default.
-		printf(
-			'<option value="0"%s>%s</option>',
-			selected( $filter_course, 0, false ),
-			esc_html( $labels['all_items'] )
-		);
-		printf(
-			'<option value="-1"%s>%s</option>',
-			selected( $filter_course, -1, false ),
-			esc_html( $labels['active_only'] )
-		);
-		$year_course_ids = array_map( $id_of, $year_courses );
-		foreach ( $all_courses as $c ) {
-			$course_option_id = absint( $c->ID );
-			$in_year          = in_array( $course_option_id, $year_course_ids, true );
-			printf(
-				'<option value="%s" data-years="%s"%s%s>%s</option>',
-				esc_attr( (string) $course_option_id ),
-				esc_attr( implode( ' ', CourseYearResolver::course_years( $c, $native_year_map ) ) ),
-				selected( $filter_course, $course_option_id, false ),
-				$in_year ? '' : ' hidden disabled',
-				esc_html( $c->post_title )
-			);
+		// Year + course filter: a form on the screen, the filter in force as text on the print view.
+		if ( $read_only ) {
+			$scope_text = -1 === $filter_course ? $labels['active_only'] : $labels['all_items'];
+			if ( $filter_course > 0 ) {
+				$scope_text = implode( ', ', array_column( $courses, 'post_title' ) );
+			}
+			CourseYearResolver::render_report_scope( $filter_year, $labels['filter_label'], $scope_text, CourseHelper::count_label( count( $courses ) ) );
+		} else {
+			$this->render_courses_filter( $all_courses, $year_courses, $filter_year, $filter_course, $available_years, $native_year_map );
 		}
-		echo '</select>';
-		printf( ' <button type="submit" class="button">%s</button>', esc_html__( 'Filter', 'dantian-course-cadence' ) );
-
-		// L-20f: the count is a results summary, so it follows the controls that set it.
-		if ( ! empty( $available_years ) ) {
-			// R7: a chosen year hides the classes of other years, so say which year this is, how many
-			// classes sit elsewhere, and offer the all-years view.
-			$hidden_count = $year_chosen ? count( $all_courses ) - count( $year_courses ) : 0;
-			CourseYearResolver::render_scope(
-				$filter_year,
-				CourseHelper::count_label( count( $year_courses ) ),
-				$hidden_count,
-				add_query_arg(
-					[
-						'tab'       => 'courses',
-						'dhcc_year' => 'all',
-					],
-					$page_url
-				)
-			);
-		}
-		echo '</form>';
 
 		// Summary cards row. All four KPI cards link to a drill-down destination so
 		// affordance is consistent (2E-303) — none render as an inert-looking card.
@@ -708,7 +666,11 @@ final class CrossCourseDashboard {
 					'<tr><th scope="row"><a href="%s">%s</a></th><td>%s</td><td>%s',
 					esc_url( $workspace_url ),
 					esc_html( $t['course'] ),
-					esc_html( ucfirst( $t['type'] ) ),
+					// The stored type can be a legacy value ('semester', 'enrolment'):
+					// label the canonical type, as the Timelines editor does.
+					'rolling' === TimelineService::canonical_type( (string) $t['type'] )
+						? esc_html__( 'Rolling', 'dantian-course-cadence' )
+						: esc_html__( 'Fixed period', 'dantian-course-cadence' ),
 					esc_html( $week_label( $t ) )
 				);
 				if ( $gap_week > 0 ) {
@@ -818,7 +780,7 @@ final class CrossCourseDashboard {
 		// Edit suggestions summary.
 		echo '<div class="dcc-settings-panel">';
 		echo '<h2>' . esc_html__( 'Edit Suggestions Summary', 'dantian-course-cadence' ) . '</h2>';
-		echo '<table class="widefat striped">';
+		echo '<table class="widefat striped dcc-edit-stats">';
 		echo '<caption class="screen-reader-text">' . esc_html__( 'Edit Suggestions Summary', 'dantian-course-cadence' ) . '</caption><tbody>';
 		// 2E-007: a non-zero count links to where those suggestions are. Pending is the queue; the rest are
 		// reviewed (or all) suggestions, recorded in the Activity log. The log has no class scope and
@@ -870,6 +832,83 @@ final class CrossCourseDashboard {
 		}
 		echo '</tbody></table>';
 		echo '</div>'; // .dcc-settings-panel
+	}
+
+	/**
+	 * Render the "All courses" tab's year + course filter form.
+	 *
+	 * @param object[]           $all_courses     Every course.
+	 * @param object[]           $year_courses    The chosen year's courses.
+	 * @param string             $filter_year     Selected year, or 'all'.
+	 * @param int                $filter_course   0 = all, -1 = active only, N = that course only.
+	 * @param array<int, string> $available_years Years on offer.
+	 * @param array<int, string> $native_year_map Map of native class ID => year_label.
+	 */
+	private function render_courses_filter( array $all_courses, array $year_courses, string $filter_year, int $filter_course, array $available_years, array $native_year_map ): void {
+		$labels      = CourseHelper::labels();
+		$year_chosen = ( 'all' !== $filter_year );
+		$page_url    = add_query_arg( [ 'page' => $this->current_slug() ], admin_url( 'admin.php' ) );
+		echo '<form method="get" action="' . esc_url( $page_url ) . '" class="dcc-year-filter" aria-label="' . esc_attr( $labels['filter_aria'] ) . '">';
+		echo '<input type="hidden" name="page" value="' . esc_attr( $this->current_slug() ) . '" />';
+		echo '<input type="hidden" name="tab" value="courses" />';
+
+		// Year dropdown (shared with the Next dispatch tab).
+		CourseYearResolver::render_year_select( $filter_year, $available_years );
+
+		// Course dropdown. Always enabled (R-01): every class is an option and carries the years it
+		// belongs to, and the ones outside the chosen year are hidden and disabled, so the no-JS view
+		// lists only that year's classes while the script re-shows them when the year changes.
+		printf( ' <label for="dcc-course-filter"><strong>%s</strong> </label>', esc_html( $labels['filter_label'] ) );
+		echo '<select id="dcc-course-filter" name="course_id">';
+		// R-5: both defaults are filter SCOPES, not a "pick a course" prompt, so phrase them
+		// as a parallel pair of selector choices ("All courses" / "Active courses only")
+		// rather than the declarative "Courses with active timelines" that read as a mode label.
+		// "All courses" (0) is the default.
+		printf(
+			'<option value="0"%s>%s</option>',
+			selected( $filter_course, 0, false ),
+			esc_html( $labels['all_items'] )
+		);
+		printf(
+			'<option value="-1"%s>%s</option>',
+			selected( $filter_course, -1, false ),
+			esc_html( $labels['active_only'] )
+		);
+		$year_course_ids = array_map( static fn( $c ): int => (int) $c->ID, $year_courses );
+		foreach ( $all_courses as $c ) {
+			$course_option_id = absint( $c->ID );
+			$in_year          = in_array( $course_option_id, $year_course_ids, true );
+			printf(
+				'<option value="%s" data-years="%s"%s%s>%s</option>',
+				esc_attr( (string) $course_option_id ),
+				esc_attr( implode( ' ', CourseYearResolver::course_years( $c, $native_year_map ) ) ),
+				selected( $filter_course, $course_option_id, false ),
+				$in_year ? '' : ' hidden disabled',
+				esc_html( $c->post_title )
+			);
+		}
+		echo '</select>';
+		printf( ' <button type="submit" class="button">%s</button>', esc_html__( 'Filter', 'dantian-course-cadence' ) );
+
+		// L-20f: the count is a results summary, so it follows the controls that set it.
+		if ( ! empty( $available_years ) ) {
+			// R7: a chosen year hides the classes of other years, so say which year this is, how many
+			// classes sit elsewhere, and offer the all-years view.
+			$hidden_count = $year_chosen ? count( $all_courses ) - count( $year_courses ) : 0;
+			CourseYearResolver::render_scope(
+				$filter_year,
+				CourseHelper::count_label( count( $year_courses ) ),
+				$hidden_count,
+				add_query_arg(
+					[
+						'tab'       => 'courses',
+						'dhcc_year' => 'all',
+					],
+					$page_url
+				)
+			);
+		}
+		echo '</form>';
 	}
 
 	/**

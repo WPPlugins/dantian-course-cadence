@@ -134,7 +134,7 @@ final class TrainerEditAjaxHandler {
 			// suggestion held for review is never reported as applied.
 			$auto_approve = $this->edit_service->should_auto_approve( get_current_user_id() );
 			$message      = $auto_approve
-				? __( 'Your edit has been applied successfully!', 'dantian-course-cadence' )
+				? __( 'Your edit has been applied.', 'dantian-course-cadence' )
 				: __( 'Your edit suggestion has been submitted for review.', 'dantian-course-cadence' );
 
 			wp_send_json_success(

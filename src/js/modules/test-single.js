@@ -200,7 +200,10 @@ export const initTestSingle = () => {
 				announceLoaded(items.length);
 			} else {
 				showPlaceholder(
-					__('No enrolled students', 'dantian-course-cadence')
+					__(
+						'No enrolled students are subscribed to guidance emails.',
+						'dantian-course-cadence'
+					)
 				);
 			}
 		} catch {

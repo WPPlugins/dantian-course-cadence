@@ -4,7 +4,7 @@ Tags: student retention, course completion, student engagement, tutor lms, lifte
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -186,10 +186,25 @@ For full transparency: the human-readable source for every asset is included in 
 
 == Changelog ==
 
+= 1.0.1 =
+* Improved: on phones, every button, link and checkbox on the student, trainer and email-preference pages is now large enough to tap comfortably (at least 44 pixels), and buttons show they are pressed straight away.
+* Improved: status labels (Current, Upcoming, Locked, Subscribed, Pending and so on) each carry their own small icon, so they no longer rely on colour alone, and the current week's label matches the others' lighter style.
+* Improved: guidance text and page notes keep to a comfortable reading width on wide screens.
+* Improved: the search box hint text on the student page is easier to read.
+* Improved: if part of the Timelines & Prompts screen fails, it now says which part, offers a Reload button, and shows any text you had typed so you can copy it before reloading.
+* Changed: confirmation and welcome messages state the result plainly ("Class created.") instead of with exclamation marks. Translations of these few messages will show in English until they are updated.
+* Fixed: guidance typed as plain text keeps its paragraphs, blank lines and numbered lists on the student and trainer pages, as it already did in emails.
+* Fixed: the Overview and Email Delivery print views leave out buttons and filters that did nothing on the printed page.
+* Fixed: the catch-up and test email student lists no longer say nobody is enrolled when the enrolled students have opted out of emails.
+* Fixed: small links and expandable sections on the Overview and Pending Suggestions screens meet the minimum tap size.
+
 = 1.0.0 =
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+Easier to use on phones: larger tap targets, clearer status labels and more readable guidance text. No settings or data change.
 
 = 1.0.0 =
 Initial public release.

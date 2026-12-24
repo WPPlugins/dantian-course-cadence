@@ -48,6 +48,11 @@
   --dcc-spacing-lg: 24px;
   --dcc-spacing-28: 28px;
   --dcc-spacing-xl: 32px;
+  --dcc-target-min: 44px;
+  --dcc-target-floor: 24px;
+  --dcc-measure: 65ch;
+  --dcc-duration-press: 80ms;
+  --dcc-font-weight-semibold: 600;
   --dcc-radius-sm: 3px;
   --dcc-radius-md: 4px;
   --dcc-radius-lg: 6px;
@@ -57,12 +62,10 @@
   --dcc-shadow-lg: 0 10px 20px rgba(0, 0, 0, 0.15);
   --dcc-shadow-surface-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
   --dcc-shadow-surface-lg: 0 12px 25px rgba(0, 0, 0, 0.05);
-  --dcc-shadow-surface-hover: 0 4px 12px rgba(0, 0, 0, 0.1);
   --dcc-shadow-brand-hover: 0 4px 12px rgba(15, 92, 117, 0.3);
   --dcc-shadow-card-sm: 0 2px 8px rgba(0, 0, 0, 0.08);
   --dcc-shadow-card-md: 0 4px 16px rgba(0, 0, 0, 0.08);
   --dcc-shadow-card-lg: 0 6px 24px rgba(0, 0, 0, 0.1);
-  --dcc-shadow-card-hover: 0 8px 28px rgba(0, 0, 0, 0.12);
   --dcc-overlay-white-15: rgba(255, 255, 255, 0.15);
   --dcc-overlay-white-90: rgba(255, 255, 255, 0.9);
   --dcc-overlay-backdrop-85: rgba(0, 0, 0, 0.85);
@@ -468,7 +471,7 @@ html:has(.dcc-dialog[open]) {
   --dcc-btn-bg-active: transparent;
   border: none;
   padding: 0;
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   text-decoration: underline;
 }
 .dcc-button--link:hover {
@@ -519,7 +522,7 @@ html:has(.dcc-dialog[open]) {
       var(--dcc-trainer-gradient-start) 0%,
       var(--dcc-trainer-gradient-end) 100%);
   border-radius: var(--dcc-radius-md);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 2px;
@@ -575,7 +578,7 @@ html:has(.dcc-dialog[open]) {
   padding: 4px var(--dcc-spacing-sm);
   border-radius: 20px;
   font-size: var(--dcc-text-xs);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   line-height: 1;
@@ -635,7 +638,7 @@ html:has(.dcc-dialog[open]) {
   padding: 4px var(--dcc-spacing-sm);
   border-radius: var(--dcc-radius-xl);
   font-size: 0.85em;
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   margin-inline-start: var(--dcc-spacing-sm);
 }
 .dcc-badge--small {
@@ -672,6 +675,18 @@ html:has(.dcc-dialog[open]) {
 }
 
 /* src/css/frontend.css */
+.dcc-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--dcc-target-min);
+}
+.dcc-button:active,
+.dcc-nav-button:active,
+.dcc-view-toggle-btn:active,
+.dcc-back-button:active {
+  transition-duration: var(--dcc-duration-press);
+}
 .dcc-student-guidance,
 .dcc-all-courses-guidance,
 .dcc-trainer-guidance,
@@ -748,6 +763,11 @@ html:has(.dcc-dialog[open]) {
   margin: var(--dcc-spacing-sm) 0 0;
   font-size: 0.85em;
   color: var(--dcc-text-secondary);
+}
+.dcc-student-prefs-link a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--dcc-target-min);
 }
 @media (min-width: 640px) {
   .dcc-all-courses-guidance {
@@ -830,15 +850,6 @@ html:has(.dcc-dialog[open]) {
   box-shadow: var(--dcc-shadow-card-sm);
   position: relative;
 }
-.dcc-course-card::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: var(--dcc-shadow-card-hover);
-  opacity: 0;
-  pointer-events: none;
-}
 @media (min-width: 640px) {
   .dcc-course-card {
     border-radius: var(--dcc-radius-xl);
@@ -849,14 +860,6 @@ html:has(.dcc-dialog[open]) {
 @media (min-width: 1024px) {
   .dcc-course-card {
     box-shadow: var(--dcc-shadow-card-lg);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dcc-course-card::after {
-    transition: opacity 0.2s ease;
-  }
-  .dcc-course-card:hover::after {
-    opacity: 1;
   }
 }
 .dcc-course-card__title {
@@ -934,7 +937,7 @@ html:has(.dcc-dialog[open]) {
   display: inline-flex;
   align-items: center;
   gap: var(--dcc-spacing-xs);
-  min-height: 24px;
+  min-block-size: var(--dcc-target-min);
   border: 1px solid var(--dcc-border-strong-alpha);
   border-radius: var(--dcc-radius-lg);
   background: var(--dcc-bg-primary);
@@ -1038,7 +1041,7 @@ html:has(.dcc-dialog[open]) {
   transform-origin: left center;
   background: var(--dcc-primary);
   border-radius: var(--dcc-radius-md);
-  transition: transform 0.4s ease;
+  transition: transform 0.25s ease-out;
 }
 [dir=rtl] .dcc-progress-bar__fill {
   transform-origin: right center;
@@ -1059,6 +1062,7 @@ html:has(.dcc-dialog[open]) {
 }
 .dcc-search-input {
   flex: 1;
+  min-block-size: var(--dcc-target-min);
   padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
   border: 1px solid var(--dcc-border-control);
   border-radius: var(--dcc-radius-md);
@@ -1076,6 +1080,10 @@ html:has(.dcc-dialog[open]) {
   margin-block: 0 var(--dcc-spacing-xs);
   font-size: 0.9em;
   color: var(--dcc-text-secondary);
+}
+.dcc-search-input::placeholder {
+  color: var(--dcc-text-secondary);
+  opacity: 1;
 }
 .dcc-search-input::-webkit-search-cancel-button {
   -webkit-appearance: none;
@@ -1205,6 +1213,7 @@ html:has(.dcc-dialog[open]) {
 .dcc-nav-button {
   display: inline-flex;
   align-items: center;
+  min-block-size: var(--dcc-target-min);
   padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
   background: var(--dcc-primary);
   color: var(--dcc-text-inverse);
@@ -1213,7 +1222,7 @@ html:has(.dcc-dialog[open]) {
   font-weight: 500;
   transition: background 0.2s ease;
 }
-.dcc-nav-button:hover {
+.dcc-nav-button:is(:hover, :active) {
   background: var(--dcc-primary-hover);
   color: var(--dcc-text-inverse);
 }
@@ -1229,8 +1238,8 @@ html:has(.dcc-dialog[open]) {
   color: var(--dcc-primary);
   border: 1px solid var(--dcc-border-primary-soft);
 }
-.dcc-student-guidance .dcc-nav-button:hover,
-.dcc-guidance-header .dcc-nav-button:hover {
+.dcc-student-guidance .dcc-nav-button:is(:hover, :active),
+.dcc-guidance-header .dcc-nav-button:is(:hover, :active) {
   background: var(--dcc-primary-light);
   color: var(--dcc-primary-hover);
   border-color: var(--dcc-primary);
@@ -1241,7 +1250,7 @@ html:has(.dcc-dialog[open]) {
   color: var(--dcc-primary-hover);
 }
 .dcc-nav-current {
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   color: var(--dcc-text-primary);
   font-size: 1.1em;
 }
@@ -1252,7 +1261,7 @@ html:has(.dcc-dialog[open]) {
 .dcc-nav-viewing a {
   color: var(--dcc-primary);
   text-decoration: underline;
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
 }
 .dcc-nav-viewing a:hover {
   color: var(--dcc-primary-hover);
@@ -1309,7 +1318,7 @@ html:has(.dcc-dialog[open]) {
   margin: 0 0 var(--dcc-spacing-xs) 0;
   color: var(--dcc-text-inverse);
   font-size: var(--dcc-text-xl);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
 }
 .dcc-trainer-header .dcc-course-name {
   margin: 0 0 var(--dcc-spacing-xs) 0;
@@ -1324,15 +1333,15 @@ html:has(.dcc-dialog[open]) {
 .dcc-trainer-header .dcc-back-button {
   display: inline-flex;
   align-items: center;
-  min-block-size: 24px;
-  margin: var(--dcc-spacing-sm) 0;
+  min-block-size: var(--dcc-target-min);
+  margin: var(--dcc-spacing-2xs) 0;
   padding: 0;
   color: var(--dcc-text-inverse);
   text-decoration: underline;
   text-underline-offset: 0.2em;
   font-size: 0.9em;
 }
-.dcc-trainer-header .dcc-back-button:hover {
+.dcc-trainer-header .dcc-back-button:is(:hover, :active) {
   text-decoration-thickness: 2px;
 }
 .dcc-trainer-header .dcc-back-button:focus-visible {
@@ -1356,7 +1365,7 @@ html:has(.dcc-dialog[open]) {
 }
 .dcc-toggle-label {
   color: var(--dcc-text-inverse);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   font-size: 0.9em;
   flex-basis: 100%;
   margin-bottom: var(--dcc-spacing-xs);
@@ -1368,6 +1377,10 @@ html:has(.dcc-dialog[open]) {
   }
 }
 .dcc-view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--dcc-target-min);
   padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
   background: transparent;
   color: var(--dcc-text-inverse);
@@ -1385,7 +1398,7 @@ html:has(.dcc-dialog[open]) {
     flex: initial;
   }
 }
-.dcc-view-toggle-btn:hover {
+.dcc-view-toggle-btn:is(:hover, :active) {
   background: var(--dcc-overlay-white-15);
   color: var(--dcc-text-inverse);
 }
@@ -1394,7 +1407,7 @@ html:has(.dcc-dialog[open]) {
   background: var(--dcc-bg-primary);
   color: var(--dcc-trainer-accent);
   border-color: var(--dcc-bg-primary);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
   box-shadow: inset 0 -3px 0 var(--dcc-trainer-accent), var(--dcc-shadow-sm);
 }
 .dcc-week-container {
@@ -1447,7 +1460,7 @@ html:has(.dcc-dialog[open]) {
   background: var(--dcc-overlay-white-90);
   color: var(--dcc-trainer-accent);
 }
-.dcc-trainer-header .dcc-nav-button:hover,
+.dcc-trainer-header .dcc-nav-button:is(:hover, :active),
 .dcc-trainer-header .dcc-nav-button:focus-visible {
   background: var(--dcc-bg-primary);
   color: var(--dcc-trainer-accent);
@@ -1455,7 +1468,7 @@ html:has(.dcc-dialog[open]) {
 .dcc-trainer-header .dcc-nav-current,
 .dcc-trainer-header .dcc-nav-viewing {
   color: var(--dcc-text-inverse);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
 }
 .dcc-trainer-header .dcc-nav-viewing a {
   color: var(--dcc-text-inverse);
@@ -1472,7 +1485,7 @@ html:has(.dcc-dialog[open]) {
 .dcc-audience-section h4 {
   margin: 0 0 var(--dcc-spacing-xs) 0;
   font-size: var(--dcc-text-lg);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
 }
 .dcc-student-section h3,
 .dcc-student-section h4 {
@@ -1491,13 +1504,25 @@ html:has(.dcc-dialog[open]) {
   font-size: 0.95em;
   font-style: italic;
 }
+.dcc-prompt-body :is(p, li, blockquote),
+.dcc-section-description,
+.dcc-email-prefs p,
+.dcc-notice p {
+  max-inline-size: var(--dcc-measure);
+}
+.dcc-prompt .dcc-prompt-body > p {
+  margin-block: 0 var(--dcc-spacing-sm);
+}
+.dcc-prompt .dcc-prompt-body > p:last-child {
+  margin-block-end: 0;
+}
 .dcc-form-group {
   margin-bottom: var(--dcc-spacing-lg);
 }
 .dcc-form-group label {
   display: block;
   margin-bottom: var(--dcc-spacing-xs);
-  font-weight: 600;
+  font-weight: var(--dcc-font-weight-semibold);
 }
 .dcc-input-full,
 .dcc-textarea-full {
@@ -1521,7 +1546,7 @@ html:has(.dcc-dialog[open]) {
   margin-block-start: var(--dcc-spacing-sm);
 }
 .dcc-suggest-edit-btn {
-  font-size: 0.75rem;
+  font-size: var(--dcc-text-xs);
   padding: var(--dcc-spacing-2xs) var(--dcc-spacing-sm);
 }
 .dcc-edit-locked-reason {
@@ -1555,7 +1580,6 @@ html:has(.dcc-dialog[open]) {
 @media (prefers-reduced-motion: reduce) {
   .dcc-history-group,
   .dcc-course-item,
-  .dcc-course-item::after,
   .dcc-nav-button,
   .dcc-suggest-edit-btn {
     transition: none !important;
@@ -1654,19 +1678,6 @@ html:has(.dcc-dialog[open]) {
   box-shadow: var(--dcc-shadow-surface-sm);
   position: relative;
 }
-.dcc-course-item::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: var(--dcc-shadow-surface-hover);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease;
-}
-.dcc-course-item:hover::after {
-  opacity: 1;
-}
 .dcc-course-item h3 {
   margin: 0 0 var(--dcc-spacing-sm) 0;
   font-size: var(--dcc-text-lg);
@@ -1678,7 +1689,9 @@ html:has(.dcc-dialog[open]) {
   border-radius: 999px;
   font-size: 0.85em;
   font-weight: 500;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--dcc-spacing-2xs);
   inline-size: fit-content;
 }
 .dcc-course-status--active {
@@ -1695,6 +1708,52 @@ html:has(.dcc-dialog[open]) {
   background: var(--dcc-warning-bg);
   color: var(--dcc-warning-text);
   border: 1px solid var(--dcc-warning);
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='M8 5v3.5'/%3E%3Ccircle cx='8' cy='11' r='0.9' fill='black' stroke='none'/%3E%3C/svg%3E");
+}
+.dcc-badge--current {
+  background: var(--dcc-primary-light);
+  color: var(--dcc-primary-hover);
+  border: 1px solid var(--dcc-primary);
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='4' fill='black' stroke='none'/%3E%3C/svg%3E");
+}
+.dcc-badge:is(.dcc-badge--current, .dcc-badge--past, .dcc-badge--future, .dcc-badge--locked, .dcc-badge--active, .dcc-badge--inactive, .dcc-badge--pending, .dcc-badge--error) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dcc-spacing-2xs);
+}
+@supports (mask: none) {
+  .dcc-badge:is(.dcc-badge--current, .dcc-badge--past, .dcc-badge--future, .dcc-badge--locked, .dcc-badge--active, .dcc-badge--inactive, .dcc-badge--pending, .dcc-badge--error)::before,
+  .dcc-course-status:is(.dcc-course-status--active, .dcc-course-status--upcoming, .dcc-course-status--inactive)::before {
+    content: "";
+    flex-shrink: 0;
+    inline-size: 1.1em;
+    block-size: 1.1em;
+    background-color: currentcolor;
+    mask: var(--dcc-status-icon) center / contain no-repeat;
+  }
+}
+.dcc-badge--active,
+.dcc-course-status--active {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
+}
+.dcc-badge--inactive {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h8'/%3E%3C/svg%3E");
+}
+.dcc-badge--past {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='4'/%3E%3C/svg%3E");
+}
+.dcc-badge--future,
+.dcc-course-status--upcoming {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='M8 5v3l2 1.5'/%3E%3C/svg%3E");
+}
+.dcc-badge--locked {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='7' width='9' height='6.5' rx='1.5' fill='black' stroke='none'/%3E%3Cpath d='M5.5 7V5.5a2.5 2.5 0 0 1 5 0V7'/%3E%3C/svg%3E");
+}
+.dcc-badge--pending {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3.5 5 3.5 5 5.5s-5 2-5 5.5M10.5 2.5c0 3.5-5 3.5-5 5.5s5 2 5 5.5'/%3E%3C/svg%3E");
+}
+.dcc-badge--error {
+  --dcc-status-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 4.5l7 7M11.5 4.5l-7 7'/%3E%3C/svg%3E");
 }
 .dcc-course-item .dcc-button,
 .dcc-course-item.no-timeline .dcc-button {
@@ -1727,6 +1786,7 @@ html:has(.dcc-dialog[open]) {
   white-space: nowrap;
 }
 .dcc-year-select {
+  min-block-size: var(--dcc-target-min);
   padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
   border: 1px solid var(--dcc-border-control);
   border-radius: var(--dcc-radius-sm);
@@ -1777,6 +1837,11 @@ html:has(.dcc-dialog[open]) {
 .dcc-email-prefs .dcc-notice p {
   margin: 0;
 }
+.dcc-email-prefs-disclosure > summary {
+  min-block-size: var(--dcc-target-min);
+  padding-block: var(--dcc-spacing-sm);
+  cursor: pointer;
+}
 .dcc-admin-preview__picker {
   display: flex;
   flex-wrap: wrap;
@@ -1789,7 +1854,7 @@ html:has(.dcc-dialog[open]) {
 }
 .dcc-admin-preview__picker select,
 .dcc-admin-preview__picker .dcc-button {
-  min-block-size: 2.5rem;
+  min-block-size: var(--dcc-target-min);
   font-family: inherit;
   font-size: 0.875rem;
 }
@@ -1817,7 +1882,7 @@ html:has(.dcc-dialog[open]) {
   align-items: center;
   justify-content: space-between;
   gap: var(--dcc-spacing-sm);
-  padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+  padding: 0 var(--dcc-spacing-md);
   border: 1px solid var(--dcc-border-default-alpha);
   border-radius: var(--dcc-radius-sm);
   margin-bottom: var(--dcc-spacing-xs);
@@ -1838,16 +1903,18 @@ html:has(.dcc-dialog[open]) {
   cursor: pointer;
   flex: 1;
   min-width: 0;
+  min-block-size: var(--dcc-target-min);
+  padding-block: var(--dcc-spacing-sm);
   font-weight: 500;
   color: var(--dcc-text-primary);
 }
 .dcc-email-pref-label input[type=checkbox] {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  inline-size: var(--dcc-target-floor);
+  block-size: var(--dcc-target-floor);
+  margin: 0;
   cursor: pointer;
   accent-color: var(--dcc-primary);
-  margin-block-start: 0.2em;
 }
 .dcc-email-pref-label span {
   min-width: 0;

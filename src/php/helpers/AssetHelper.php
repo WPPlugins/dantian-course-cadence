@@ -22,8 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - Build-stamp: everything else. One value for every asset, `DHCC_PLUGIN_VERSION-<mtime of the main plugin
  *   file>`, read with a single stat and memoised, instead of about 40 stats per front-end request. The
  *   plugin version alone cannot version assets because D0002 freezes that string until WP.org
- *   acceptance, so a rebuilt zip would stop busting caches. Every supported install path (WP.org,
- *   FluentCart, the self-hosted updater, a manual zip upload) unzips the package fresh, so the main file's
+ *   acceptance, so a rebuilt zip would stop busting caches. Every supported install path (a WP.org
+ *   install or update, a manual zip upload) unzips the package fresh, so the main file's
  *   mtime is the install time of the whole package and any new zip busts every asset at once.
  *
  * Accepted limitation: a production-type site deployed by rsync or git that keeps old mtimes on the main

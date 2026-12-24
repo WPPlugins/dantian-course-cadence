@@ -394,7 +394,7 @@ final class ShortcodeService {
 				'submitLabel'           => __( 'Submit Suggestion', 'dantian-course-cadence' ),
 				'submittingLabel'       => __( 'Submitting…', 'dantian-course-cadence' ),
 				'submittedLabel'        => __( 'Submitted ✓', 'dantian-course-cadence' ),
-				'submitSuccess'         => __( 'Edit suggestion submitted successfully!', 'dantian-course-cadence' ),
+				'submitSuccess'         => __( 'Your edit suggestion has been submitted for review.', 'dantian-course-cadence' ),
 				'submitError'           => __( 'Failed to submit suggestion.', 'dantian-course-cadence' ),
 				'subjectRequired'       => __( 'Subject is required.', 'dantian-course-cadence' ),
 				'bodyRequired'          => __( 'Body is required.', 'dantian-course-cadence' ),

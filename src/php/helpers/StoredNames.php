@@ -144,9 +144,9 @@ final class StoredNames {
 	 * (a per-edit notification throttle), `dhcc_export_ceiling_{user id}` (a personal-data export's page snapshot,
 	 * PrivacyService::export_personal_data()), `dhcc_pending_summary_all_{md5}` (the cached pending
 	 * catch-up summaries of every course, one map per input set, PendingCatchupService::get_cached_pending_summary()) and
-	 * `dhcc_fc_{md5}_version_info` (a store lookup
-	 * cached only by the FluentCart build; listed so the prefix migration and uninstall clear it
-	 * on any build).
+	 * `dhcc_fc_{md5}_version_info` (the version lookup cached by the retired FluentCart build's
+	 * updater; nothing writes it now, but it stays listed so uninstall clears it on sites that
+	 * ran that build).
 	 * Each ends in an underscore, so a prefix cannot match a sibling name.
 	 *
 	 * @var string[]
