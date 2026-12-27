@@ -10,9 +10,18 @@
 const { createElement, useState, useEffect, useRef, useCallback } = wp.element;
 const { __, _n, sprintf } = wp.i18n;
 import { Dialog, DialogFooter } from '../Dialog.js';
+import { DiscardDialog } from '../DiscardDialog.js';
 import { announce } from '../../utils/dom.js';
-import { AUDIENCE_LABELS } from '../../utils/audience.js';
+import { AUDIENCE_LABELS, promptTypeForSave } from '../../utils/audience.js';
+import { AttachmentHelp } from './AttachmentHelp.js';
 import { LessonPicker } from './LessonPicker.js';
+import {
+	ResendChoice,
+	moveOutcomeMessage,
+	resendCount,
+} from './ResendChoice.js';
+import { PromptTypeField } from './PromptTypeField.js';
+import { canLinkSessions, SessionLinkPanel } from './SessionPicker.js';
 import { PlaceholderHint, placeholderHintId } from './PlaceholderHint.js';
 import {
 	PROMPT_SUBJECT_MAX_LENGTH,
@@ -108,7 +117,7 @@ const getAttachmentUrl = (attachment) => {
  * Validate and normalise the move-preflight response before it is used.
  *
  * @param {*} res - Parsed response body.
- * @return {Object|null} `{ can_move, sent_count, blocked_message, legacy_note }`,
+ * @return {Object|null} `{ can_move, sent_count, blocked_message, legacy_note, resendable_count, due_week, legacy_rows }`,
  *                       or null when the response is not the expected shape.
  */
 const normaliseMovePreflight = (res) => {
@@ -122,6 +131,9 @@ const normaliseMovePreflight = (res) => {
 		blocked_message:
 			typeof res.blocked_message === 'string' ? res.blocked_message : '',
 		legacy_note: typeof res.legacy_note === 'string' ? res.legacy_note : '',
+		resendable_count: res.resendable_count,
+		due_week: res.due_week,
+		legacy_rows: res.legacy_rows,
 	};
 };
 
@@ -139,6 +151,8 @@ const buildFormFromPrompt = (prompt) => {
 		audience: validAudiences.includes(prompt.audience)
 			? prompt.audience
 			: 'student',
+		// DB v2: a Trainer prompt is a Session plan ('guidance') or a Notice.
+		prompt_type: 'notice' === prompt.prompt_type ? 'notice' : 'guidance',
 		subject: prompt.subject,
 		body: prompt.body,
 		attachments: getAttachmentUrl(prompt.attachments?.[0]),
@@ -160,6 +174,8 @@ const buildFormFromPrompt = (prompt) => {
  * @param {number}      props.courseId        - Course ID
  * @param {string}      props.courseName      - Course name, for the display-only dialog title
  * @param {Function}    props.fetchJSON       - REST helper (endpoint → Promise)
+ * @param {Function}    [props.deleteJSON]    - REST DELETE helper (session unlink)
+ * @param {Object|null} [props.timeline]      - The prompt's timeline (`type` decides session linking)
  * @param {Function}    [props.returnFocus]   - () => Element|null, resolved when the dialog closes
  * @param {Function}    [props.fallbackFocus] - () => Element|null, used when returnFocus gives nothing
  * @return {Element|null} React element or null when closed
@@ -171,6 +187,8 @@ export const PromptEditModal = ({
 	putJSON,
 	postJSON,
 	fetchJSON,
+	deleteJSON,
+	timeline = null,
 	onSuccess,
 	onClose,
 	returnFocus,
@@ -180,6 +198,7 @@ export const PromptEditModal = ({
 		week_number: 1,
 		day_offset: 0,
 		audience: 'student',
+		prompt_type: 'guidance',
 		subject: '',
 		body: '',
 		attachments: '',
@@ -213,6 +232,8 @@ export const PromptEditModal = ({
 	const [restoringId, setRestoringId] = useState(0);
 	// Version whose Restore awaits confirmation because the form has unsaved edits.
 	const [confirmRestoreId, setConfirmRestoreId] = useState(0);
+	// True while the "discard your changes?" alert dialog is showing.
+	const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 	const keepEditingRef = useRef(null);
 	const focusedRestoreRef = useRef(0);
 	// Week move (DB v6). The week field is read-only here on purpose: a plain PUT
@@ -224,6 +245,8 @@ export const PromptEditModal = ({
 	const [moveTarget, setMoveTarget] = useState('');
 	const [moveBusy, setMoveBusy] = useState(false);
 	const [moveError, setMoveError] = useState('');
+	// 1.1.0 (D-31): send a moved prompt again in its later week. Off by default.
+	const [moveResend, setMoveResend] = useState(false);
 	const moveToggleRef = useRef(null);
 	const movePanelRef = useRef(null);
 	const moveTargetRef = useRef(null);
@@ -383,6 +406,7 @@ export const PromptEditModal = ({
 		setMoveError('');
 		setMoveTarget('');
 		setMoveBusy(false);
+		setConfirmingDiscard(false);
 		setConfirmRestoreId(0);
 		setAttachmentError('');
 	}, [prompt]);
@@ -447,6 +471,12 @@ export const PromptEditModal = ({
 		setMoveError('');
 	};
 
+	const unsavedFirstMessage = () =>
+		__(
+			'Save your other changes first. This closes the prompt, and they would be lost.',
+			'dantian-course-cadence'
+		);
+
 	const cannotMoveMessage = () =>
 		__('This prompt cannot be moved.', 'dantian-course-cadence');
 
@@ -457,6 +487,7 @@ export const PromptEditModal = ({
 		setMovePanelOpen(true);
 		setMoveError('');
 		setMoveBusy(false);
+		setMoveResend(false);
 		setMoveTarget(String(form.week_number));
 		try {
 			const res = await fetchJSON(`prompts/${prompt.id}/move-preflight`);
@@ -483,7 +514,7 @@ export const PromptEditModal = ({
 	};
 
 	const toggleMovePanel = () => {
-		if (moveBusy) {
+		if (busy) {
 			return;
 		}
 		if (movePanelOpen) {
@@ -518,21 +549,24 @@ export const PromptEditModal = ({
 			return;
 		}
 
+		// The move closes this dialog, so it would take the unsaved edits with it.
+		if (isDirty()) {
+			reportMoveError(unsavedFirstMessage());
+			return;
+		}
+
 		setMoveBusy(true);
 		setMoveError('');
 
 		try {
-			await postJSON(`prompts/${prompt.id}/move`, {
+			const result = await postJSON(`prompts/${prompt.id}/move`, {
 				target_week: targetWeek,
 				// Concurrency check — the server refuses with 409 if the prompt
 				// moved since this modal was opened.
 				expected_week: form.week_number,
+				resend: canResendTo(targetWeek) && moveResend,
 			});
-			const movedMessage = sprintf(
-				/* translators: %d: destination week number */
-				__('Prompt moved to week %d.', 'dantian-course-cadence'),
-				targetWeek
-			);
+			const movedMessage = moveOutcomeMessage(targetWeek, result);
 			reportStatus('success', movedMessage);
 			scheduleFinish(movedMessage);
 		} catch (moveErr) {
@@ -541,13 +575,26 @@ export const PromptEditModal = ({
 		}
 	};
 
-	// One busy gate for every mutating control: save, move and restore.
+	// D-31: offered to an administrator moving a prompt that people already received to a later
+	// week whose emails have not gone out yet (resendCount()).
+	const resendTo = (targetWeek) =>
+		resendCount(movePreflight, form.week_number, targetWeek);
+	const canResendTo = (targetWeek) => resendTo(targetWeek) > 0;
+
+	// One busy gate for every mutating control: save, move and restore. It holds until the dialog
+	// closes, and the fields take no typing under it: what is typed then would close with the dialog.
 	const busy = loading || moveBusy || restoringId !== 0;
 
 	// True when the form differs from the stored prompt (unsaved edits).
 	const isDirty = () =>
 		!!prompt &&
 		JSON.stringify(form) !== JSON.stringify(buildFormFromPrompt(prompt));
+
+	// The move field opens on the prompt's own week, so any other value was typed.
+	const hasTypedMove = () =>
+		movePanelOpen &&
+		'' !== moveTarget &&
+		parseInt(moveTarget, 10) !== form.week_number;
 
 	const focusRestoreButton = (versionId) => {
 		const button = keepEditingRef.current?.ownerDocument.getElementById(
@@ -596,7 +643,7 @@ export const PromptEditModal = ({
 		}
 		// Restoring replaces the form and closes the modal: never discard
 		// unsaved edits without asking first.
-		if (!confirmed && isDirty()) {
+		if (!confirmed && (isDirty() || hasTypedMove())) {
 			setConfirmRestoreId(versionId);
 			return;
 		}
@@ -646,6 +693,7 @@ export const PromptEditModal = ({
 		setLoading(false);
 		setRestoringId(0);
 		setConfirmRestoreId(0);
+		setConfirmingDiscard(false);
 		onClose();
 	}, [onClose]);
 
@@ -689,6 +737,10 @@ export const PromptEditModal = ({
 
 	const handleSubmit = async (event) => {
 		event.preventDefault();
+		// A save under a move, link or restore would send the old week and text back.
+		if (busy) {
+			return;
+		}
 
 		if (form.attachments) {
 			const urlCheck = validateHttpUrl(
@@ -734,6 +786,7 @@ export const PromptEditModal = ({
 			week_number: form.week_number,
 			day_offset: form.day_offset,
 			audience: form.audience,
+			prompt_type: promptTypeForSave(form),
 			subject: form.subject,
 			body: form.body,
 			attachments,
@@ -743,7 +796,17 @@ export const PromptEditModal = ({
 
 		try {
 			await putJSON(`prompts/${prompt.id}`, payload);
-			const updatedMessage = __('Prompt updated.', 'dantian-course-cadence');
+			// A week typed in the move panel is a separate step: say that it was not taken.
+			const updatedMessage = hasTypedMove()
+				? sprintf(
+						/* translators: %d: the week the prompt is in */
+						__(
+							'Prompt updated. It is still in week %d: to change the week, use Move prompt.',
+							'dantian-course-cadence'
+						),
+						form.week_number
+					)
+				: __('Prompt updated.', 'dantian-course-cadence');
 			reportStatus('success', updatedMessage);
 
 			// Brief pause so user sees success, then close and refresh; the
@@ -771,10 +834,16 @@ export const PromptEditModal = ({
 
 	// Escape, backdrop and the close buttons are refused while a request is in
 	// flight, so a half-finished save/move/restore cannot be dismissed under it.
+	// Unsaved edits ask first, as New Prompt does.
 	const requestClose = () => {
-		if (!busy) {
-			handleClose();
+		if (busy) {
+			return;
 		}
+		if (isDirty() || hasTypedMove()) {
+			setConfirmingDiscard(true);
+			return;
+		}
+		handleClose();
 	};
 
 	const isError = statusType === 'error';
@@ -836,6 +905,19 @@ export const PromptEditModal = ({
 					'form',
 					{ onSubmit: handleSubmit, className: 'dcc-form' },
 					requiredNote(),
+					// D-44: before an edit to a week that has gone out, say who it reaches.
+					prompt.sent &&
+						createElement(
+							'p',
+							{
+								className: 'dcc-notice dcc-notice--warning',
+								role: 'note',
+							},
+							__(
+								'This week has already gone out. Saving changes the text only for people sent it later; anyone who already received it is not sent it again.',
+								'dantian-course-cadence'
+							)
+						),
 					createElement(
 						'div',
 						{ className: 'dcc-form-row' },
@@ -874,7 +956,7 @@ export const PromptEditModal = ({
 							{
 								ref: moveToggleRef,
 								type: 'button',
-								className: 'button button-secondary dcc-mt-xs',
+								className: 'dcc-button dcc-button--ghost dcc-button--small dcc-form-row__action',
 								onClick: toggleMovePanel,
 								'aria-expanded': movePanelOpen ? 'true' : 'false',
 								'aria-controls': 'dcc-edit-move-panel',
@@ -950,7 +1032,7 @@ export const PromptEditModal = ({
 									min: 1,
 									value: moveTarget,
 									disabled:
-										moveBusy ||
+										busy ||
 										!!(
 											movePreflight &&
 											!movePreflight.can_move
@@ -958,6 +1040,17 @@ export const PromptEditModal = ({
 									onChange: (e) =>
 										setMoveTarget(e.target.value),
 								}),
+								canResendTo(parseInt(moveTarget, 10)) &&
+									createElement(ResendChoice, {
+										id: 'dcc-edit-move-resend',
+										checked: moveResend,
+										onChange: setMoveResend,
+										disabled: busy,
+										count: resendTo(
+											parseInt(moveTarget, 10)
+										),
+										week: parseInt(moveTarget, 10),
+									}),
 								moveError &&
 									createElement(
 										'p',
@@ -974,10 +1067,10 @@ export const PromptEditModal = ({
 										'button',
 										{
 											type: 'button',
-											className: 'button button-primary',
+											className: 'dcc-button dcc-button--small',
 											onClick: handleMove,
 											disabled:
-												moveBusy ||
+												busy ||
 												!!(
 													movePreflight &&
 													!movePreflight.can_move
@@ -997,15 +1090,31 @@ export const PromptEditModal = ({
 										'button',
 										{
 											type: 'button',
-											className: 'button dcc-ms-xs',
+											className:
+												'dcc-button dcc-button--ghost dcc-button--small dcc-ms-xs',
 											onClick: closeMovePanel,
-											disabled: moveBusy,
+											disabled: busy,
 										},
 										__('Cancel', 'dantian-course-cadence')
 									)
 								)
 							)
 					),
+					// Session-linked prompts (1.1.0): its own explicit call, like a week move.
+					canLinkSessions(timeline) &&
+						createElement(SessionLinkPanel, {
+							prompt,
+							fetchJSON,
+							postJSON,
+							deleteJSON,
+							busy,
+							blockedMessage: isDirty() ? unsavedFirstMessage() : '',
+							onBusy: setMoveBusy,
+							onDone: (message) => {
+								reportStatus('success', message);
+								scheduleFinish(message);
+							},
+						}),
 					createElement(
 						'div',
 						{ className: 'dcc-form-row' },
@@ -1019,6 +1128,7 @@ export const PromptEditModal = ({
 							type: 'number',
 							min: 0,
 							value: form.day_offset,
+							readOnly: busy,
 							onChange: (e) =>
 								setForm({
 									...form,
@@ -1052,6 +1162,7 @@ export const PromptEditModal = ({
 							{
 								id: 'dcc-edit-audience',
 								value: form.audience,
+								disabled: busy,
 								onChange: (e) =>
 									setForm({
 										...form,
@@ -1075,6 +1186,14 @@ export const PromptEditModal = ({
 							)
 						)
 					),
+					'trainer' === form.audience &&
+						createElement(PromptTypeField, {
+							idPrefix: 'dcc-edit',
+							value: form.prompt_type,
+							locked: busy,
+							onChange: (type) =>
+								setForm({ ...form, prompt_type: type }),
+						}),
 					createElement(
 						'div',
 						{ className: 'dcc-form-row' },
@@ -1089,6 +1208,7 @@ export const PromptEditModal = ({
 							id: 'dcc-edit-subject',
 							type: 'text',
 							value: form.subject,
+							readOnly: busy,
 							onChange: (e) =>
 								setForm({ ...form, subject: e.target.value }),
 							maxLength: PROMPT_SUBJECT_MAX_LENGTH,
@@ -1115,6 +1235,7 @@ export const PromptEditModal = ({
 							id: 'dcc-edit-body',
 							rows: 6,
 							value: form.body,
+							readOnly: busy,
 							onChange: (e) =>
 								setForm({ ...form, body: e.target.value }),
 							required: true,
@@ -1139,6 +1260,7 @@ export const PromptEditModal = ({
 							id: 'dcc-edit-attachment-url',
 							type: 'url',
 							value: form.attachments,
+							readOnly: busy,
 							onChange: (e) => {
 								setForm({
 									...form,
@@ -1162,24 +1284,16 @@ export const PromptEditModal = ({
 								},
 								attachmentError
 							),
-						createElement(
-							'p',
-							{
-								id: 'dcc-edit-attachment-url-help',
-								className: 'dcc-form-help-text',
-							},
-							__(
-								'Links to this site, Google Drive, Dropbox or OneDrive. Add other domains in Settings \u2192 Workflow \u2192 Guidance-page attachment links \u2192 Allowed Attachment Domains.',
-								'dantian-course-cadence'
-							)
-						)
+						createElement(AttachmentHelp, { id: 'dcc-edit-attachment-url-help' })
 					),
 					createElement(LessonPicker, {
 						courseId,
 						selectedLessons: form.linked_lessons,
+						locked: busy,
 						onChange: (lessons) =>
 							setForm({ ...form, linked_lessons: lessons }),
 						fetchJSON,
+						postJSON,
 					}),
 					versions.length > 0 &&
 						createElement(
@@ -1455,24 +1569,25 @@ export const PromptEditModal = ({
 									)
 								)
 						),
-					status &&
-						createElement(
-							'div',
-							{
-								className: isError
-									? 'dcc-form-status dcc-form-error'
-									: 'dcc-form-status dcc-form-success',
-							},
-							status
-						),
 					createElement(DialogFooter, {
+						status:
+							status &&
+							createElement(
+								'p',
+								{
+									className: isError
+										? 'dcc-form-status dcc-form-error'
+										: 'dcc-form-status dcc-form-success',
+								},
+								status
+							),
 						secondary: createElement(
 							'button',
 							{
 								type: 'button',
 								className: 'dcc-button dcc-button--ghost',
 								onClick: requestClose,
-								disabled: loading,
+								disabled: busy,
 							},
 							__('Cancel', 'dantian-course-cadence')
 						),
@@ -1481,7 +1596,9 @@ export const PromptEditModal = ({
 							{
 								type: 'submit',
 								className: 'dcc-button',
-								disabled: loading,
+								// aria-disabled (not disabled) keeps focus on the button while
+								// it saves; handleSubmit ignores a submit while busy.
+								'aria-disabled': busy ? 'true' : undefined,
 								'aria-busy': loading ? 'true' : 'false',
 							},
 							loading
@@ -1490,6 +1607,20 @@ export const PromptEditModal = ({
 						),
 					})
 				)
-			)
+			),
+			confirmingDiscard &&
+				createElement(DiscardDialog, {
+					idPrefix: 'dcc-prompt-edit',
+					title: __(
+						'Discard your changes to this prompt?',
+						'dantian-course-cadence'
+					),
+					confirmLabel: __(
+						'Discard changes',
+						'dantian-course-cadence'
+					),
+					onKeep: () => setConfirmingDiscard(false),
+					onDiscard: handleClose,
+				})
 	);
 };

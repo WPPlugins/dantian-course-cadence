@@ -10,9 +10,13 @@
 const { createElement, useState, useEffect, useRef } = wp.element;
 const { __, sprintf } = wp.i18n;
 import { Dialog, DialogFooter } from '../Dialog.js';
+import { DiscardDialog } from '../DiscardDialog.js';
 import { announce } from '../../utils/dom.js';
-import { AUDIENCE_LABELS } from '../../utils/audience.js';
+import { AUDIENCE_LABELS, promptTypeForSave } from '../../utils/audience.js';
+import { AttachmentHelp } from './AttachmentHelp.js';
 import { LessonPicker } from './LessonPicker.js';
+import { canLinkSessions, SessionSelect } from './SessionPicker.js';
+import { PromptTypeField } from './PromptTypeField.js';
 import { PlaceholderHint, placeholderHintId } from './PlaceholderHint.js';
 import {
 	PROMPT_SUBJECT_MAX_LENGTH,
@@ -52,10 +56,13 @@ const getDefaultPromptForm = (defaultWeek = 1) => ({
 	week_number: String(defaultWeek),
 	day_offset: '0',
 	audience: 'student',
+	prompt_type: 'guidance',
 	subject: '',
 	body: '',
 	attachments: '',
 	linked_lessons: [],
+	// Session-linked prompts (1.1.0): the chosen Training Hub session, which sets the week.
+	session: null,
 });
 
 /**
@@ -69,10 +76,12 @@ const isFormDirty = (form, defaultWeek) => {
 	const initial = getDefaultPromptForm(defaultWeek);
 	return (
 		form.linked_lessons.length > 0 ||
+		null !== form.session ||
 		[
 			'week_number',
 			'day_offset',
 			'audience',
+			'prompt_type',
 			'subject',
 			'body',
 			'attachments',
@@ -86,6 +95,7 @@ const isFormDirty = (form, defaultWeek) => {
  * @param {Object}   props                 - Component props
  * @param {boolean}  props.isOpen          - Whether modal is open
  * @param {number}   props.timelineId      - Selected timeline ID
+ * @param {Object}   [props.timeline]      - Selected timeline (`type` decides session linking)
  * @param {Function} props.postJSON        - Function to post JSON data
  * @param {Function} props.onSuccess       - Success callback; receives the outcome message
  * @param {Function} props.onClose         - Close callback
@@ -99,6 +109,7 @@ const isFormDirty = (form, defaultWeek) => {
 export const PromptCreationModal = ({
 	isOpen,
 	timelineId,
+	timeline = null,
 	courseId,
 	defaultWeek = 1,
 	postJSON,
@@ -131,12 +142,18 @@ export const PromptCreationModal = ({
 		setLoading(false);
 		setConfirmingDiscard(false);
 		setFieldErrors({});
+		// The next opening renders once before its reset runs: leave nothing for it to pick up (W-1).
+		setForm(getDefaultPromptForm(defaultWeekRef.current));
 		onClose();
 	};
 
 	// Escape, backdrop, the close button and Cancel all land here: a drafted
 	// form asks before it is thrown away, a clean one closes directly.
 	const handleRequestClose = () => {
+		// A prompt on its way is not dismissed under itself.
+		if (loading) {
+			return;
+		}
 		if (isFormDirty(form, defaultWeekRef.current)) {
 			setConfirmingDiscard(true);
 			return;
@@ -173,6 +190,10 @@ export const PromptCreationModal = ({
 
 	const handleSubmit = async (event) => {
 		event.preventDefault();
+
+		if (loading) {
+			return;
+		}
 
 		if (!timelineId) {
 			const message = __(
@@ -249,6 +270,7 @@ export const PromptCreationModal = ({
 			week_number: weekNumber,
 			day_offset: dayOffset,
 			audience: form.audience,
+			prompt_type: promptTypeForSave(form),
 			subject: form.subject,
 			body: form.body,
 			// Canonical `{ url }` shape — the REST sanitizer stores `{ url, label }`.
@@ -258,17 +280,44 @@ export const PromptCreationModal = ({
 		};
 
 		try {
-			await postJSON('prompts', payload);
+			const created = await postJSON('prompts', payload);
+			let message = sprintf(
+				/* translators: %d: week number the prompt was added to */
+				__('Prompt added to week %d.', 'dantian-course-cadence'),
+				weekNumber
+			);
+			// The link is its own call; the week already matches the session's.
+			if (form.session && created?.id) {
+				try {
+					await postJSON(`prompts/${created.id}/session-link`, {
+						session_id: form.session.session_id,
+						expected_week: weekNumber,
+					});
+					message = sprintf(
+						/* translators: 1: week number, 2: session label */
+						__(
+							'Prompt added to week %1$d, linked to %2$s.',
+							'dantian-course-cadence'
+						),
+						weekNumber,
+						form.session.label
+					);
+				} catch (linkError) {
+					message = sprintf(
+						/* translators: 1: week number, 2: why the session link failed */
+						__(
+							'Prompt added to week %1$d, but it could not be linked to the session: %2$s Edit the prompt to link it.',
+							'dantian-course-cadence'
+						),
+						weekNumber,
+						linkError.message
+					);
+				}
+			}
 			handleClose();
 			// The workspace shows and announces the outcome once this dialog is
 			// gone (RF-10), so the dialog does not announce it too.
-			onSuccess(
-				sprintf(
-					/* translators: %d: week number the prompt was added to */
-					__('Prompt added to week %d.', 'dantian-course-cadence'),
-					weekNumber
-				)
-			);
+			onSuccess(message);
 		} catch (error) {
 			// The server can name the fields it refused (error.fieldErrors): show
 			// each reason beside its own input and send focus to the first one.
@@ -328,7 +377,7 @@ export const PromptCreationModal = ({
 
 	// Update one field and drop its stale error as soon as the user edits it.
 	const setField = (key, value) => {
-		setForm({ ...form, [key]: value });
+		setForm((current) => ({ ...current, [key]: value }));
 		if (fieldErrors[key]) {
 			setFieldErrors({ ...fieldErrors, [key]: undefined });
 		}
@@ -389,10 +438,54 @@ export const PromptCreationModal = ({
 						value: form.week_number,
 						onChange: (e) => setField('week_number', e.target.value),
 						required: true,
-						...fieldA11y('week_number'),
+						// A linked session sets the week.
+						readOnly: loading || null !== form.session,
+						...fieldA11y(
+							'week_number',
+							null !== form.session
+								? 'dcc-create-session-help'
+								: undefined
+						),
 					}),
 					fieldErrorMessage('week_number')
 				),
+				canLinkSessions(timeline) &&
+					createElement(
+						'div',
+						{ className: 'dcc-form-row' },
+						createElement(
+							'label',
+							{ htmlFor: 'dcc-create-session' },
+							__('Training Hub session', 'dantian-course-cadence')
+						),
+						createElement(SessionSelect, {
+							id: 'dcc-create-session',
+							timelineId,
+							value: form.session ? form.session.session_id : 0,
+							onChange: (session) =>
+								setForm((current) => ({
+									...current,
+									session,
+									week_number: session
+										? String(session.week)
+										: current.week_number,
+								})),
+							fetchJSON,
+							disabled: loading,
+							describedBy: 'dcc-create-session-help',
+						}),
+						createElement(
+							'p',
+							{
+								id: 'dcc-create-session-help',
+								className: 'dcc-form-help-text',
+							},
+							__(
+								'Optional. Linking files the prompt in the week its session falls in. If the session later moves, the prompt stays where it is and is flagged for you to decide.',
+								'dantian-course-cadence'
+							)
+						)
+					),
 				createElement(
 					'div',
 					{ className: 'dcc-form-row' },
@@ -406,6 +499,7 @@ export const PromptCreationModal = ({
 						type: 'number',
 						min: 0,
 						value: form.day_offset,
+						readOnly: loading,
 						onChange: (e) => setField('day_offset', e.target.value),
 						...fieldA11y('day_offset', 'dcc-create-day-offset-help'),
 					}),
@@ -435,11 +529,12 @@ export const PromptCreationModal = ({
 						{
 							id: 'dcc-create-audience',
 							value: form.audience,
+							disabled: loading,
 							onChange: (e) =>
-								setForm({
-									...form,
+								setForm((current) => ({
+									...current,
 									audience: e.target.value,
-								}),
+								})),
 							'aria-describedby': 'dcc-create-audience-help',
 						},
 						createElement(
@@ -470,6 +565,17 @@ export const PromptCreationModal = ({
 						)
 					)
 				),
+				'trainer' === form.audience &&
+					createElement(PromptTypeField, {
+						idPrefix: 'dcc-create',
+						value: form.prompt_type,
+						locked: loading,
+						onChange: (type) =>
+							setForm((current) => ({
+								...current,
+								prompt_type: type,
+							})),
+					}),
 				createElement(
 					'div',
 					{ className: 'dcc-form-row' },
@@ -484,6 +590,7 @@ export const PromptCreationModal = ({
 						id: 'dcc-create-subject',
 						type: 'text',
 						value: form.subject,
+						readOnly: loading,
 						onChange: (e) => setField('subject', e.target.value),
 						maxLength: PROMPT_SUBJECT_MAX_LENGTH,
 						required: true,
@@ -505,6 +612,7 @@ export const PromptCreationModal = ({
 						id: 'dcc-create-body',
 						rows: 6,
 						value: form.body,
+						readOnly: loading,
 						onChange: (e) => setField('body', e.target.value),
 						required: true,
 						...fieldA11y('body', placeholderHintId('dcc-create')),
@@ -524,36 +632,33 @@ export const PromptCreationModal = ({
 						id: 'dcc-create-attachment-url',
 						type: 'url',
 						value: form.attachments,
+						readOnly: loading,
 						onChange: (e) => setField('attachments', e.target.value),
 						...fieldA11y('attachments', 'dcc-create-attachment-url-help'),
 					}),
 					fieldErrorMessage('attachments'),
-					createElement(
-						'p',
-						{
-							id: 'dcc-create-attachment-url-help',
-							className: 'dcc-form-help-text',
-						},
-						__(
-							'Links to this site, Google Drive, Dropbox or OneDrive. Add other domains in Settings \u2192 Workflow \u2192 Guidance-page attachment links \u2192 Allowed Attachment Domains.',
-							'dantian-course-cadence'
-						)
-					)
+					createElement(AttachmentHelp, { id: 'dcc-create-attachment-url-help' })
 				),
 				createElement(LessonPicker, {
 					courseId,
 					selectedLessons: form.linked_lessons,
+					locked: loading,
 					onChange: (lessons) =>
-						setForm({ ...form, linked_lessons: lessons }),
+						setForm((current) => ({
+							...current,
+							linked_lessons: lessons,
+						})),
 					fetchJSON,
+					postJSON,
 				}),
-				formError &&
-					createElement(
-						'div',
-						{ className: 'dcc-form-status dcc-form-error' },
-						formError
-					),
 				createElement(DialogFooter, {
+					status:
+						formError &&
+						createElement(
+							'p',
+							{ className: 'dcc-form-status dcc-form-error' },
+							formError
+						),
 					secondary: createElement(
 						'button',
 						{
@@ -569,7 +674,9 @@ export const PromptCreationModal = ({
 						{
 							type: 'submit',
 							className: 'dcc-button',
-							disabled: loading,
+							// aria-disabled (not disabled) keeps focus on the button while it
+							// saves; handleSubmit ignores a second submit.
+							'aria-disabled': loading ? 'true' : undefined,
 							'aria-busy': loading ? 'true' : 'false',
 						},
 						loading
@@ -579,59 +686,13 @@ export const PromptCreationModal = ({
 				})
 			)
 		),
-		// Discard confirmation: a nested alert dialog, never window.confirm().
 		confirmingDiscard &&
-			createElement(
-				Dialog,
-				{
-					role: 'alertdialog',
-					labelledBy: 'dcc-prompt-create-discard-title',
-					describedBy: 'dcc-prompt-create-discard-desc',
-					initialFocus: '#dcc-prompt-create-keep-editing',
-					onClose: () => setConfirmingDiscard(false),
-				},
-				createElement(
-					'div',
-					{ className: 'dcc-modal-header' },
-					createElement(
-						'h2',
-						{ id: 'dcc-prompt-create-discard-title' },
-						__('Discard this prompt?', 'dantian-course-cadence')
-					)
-				),
-				createElement(
-					'div',
-					{ className: 'dcc-modal-body' },
-					createElement(
-						'p',
-						{ id: 'dcc-prompt-create-discard-desc' },
-						__(
-							'What you have entered will be lost if you close this window.',
-							'dantian-course-cadence'
-						)
-					)
-				),
-				createElement(DialogFooter, {
-					secondary: createElement(
-						'button',
-						{
-							id: 'dcc-prompt-create-keep-editing',
-							type: 'button',
-							className: 'dcc-button dcc-button--ghost',
-							onClick: () => setConfirmingDiscard(false),
-						},
-						__('Keep editing', 'dantian-course-cadence')
-					),
-					primary: createElement(
-						'button',
-						{
-							type: 'button',
-							className: 'dcc-button dcc-button--danger',
-							onClick: handleClose,
-						},
-						__('Discard prompt', 'dantian-course-cadence')
-					),
-				})
-			)
+			createElement(DiscardDialog, {
+				idPrefix: 'dcc-prompt-create',
+				title: __('Discard this prompt?', 'dantian-course-cadence'),
+				confirmLabel: __('Discard prompt', 'dantian-course-cadence'),
+				onKeep: () => setConfirmingDiscard(false),
+				onDiscard: handleClose,
+			})
 	);
 };

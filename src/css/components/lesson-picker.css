@@ -5,28 +5,28 @@
 .dcc-lesson-picker {
 	border: 1px solid var(--dcc-border);
 	border-radius: 4px;
-	padding: 12px 16px;
-	margin: 12px 0;
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
+	margin: var(--dcc-spacing-sm) 0;
 	background: var(--dcc-bg-secondary);
 }
 
 .dcc-lesson-picker legend {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	font-size: 0.875rem;
-	padding: 0 4px;
+	padding: 0 var(--dcc-spacing-2xs);
 }
 
 .dcc-lesson-picker-list {
 	max-height: 280px;
 	overflow-y: auto;
-	margin-top: 8px;
+	margin-top: var(--dcc-spacing-xs);
 }
 
 /* Accordion topic header */
 .dcc-lesson-picker-topic {
-	margin-bottom: 4px;
+	margin-bottom: var(--dcc-spacing-2xs);
 	border: 1px solid var(--dcc-border);
-	border-radius: 3px;
+	border-radius: var(--dcc-radius-sm);
 	background: var(--dcc-bg-primary);
 }
 
@@ -39,14 +39,14 @@
 	align-items: center;
 	gap: 6px;
 	width: 100%;
-	padding: 12px 10px;
-	min-height: 44px;
+	padding: var(--dcc-spacing-sm) 10px;
+	min-height: var(--dcc-target-min);
 	margin: 0;
 	border: none;
 	background: transparent;
 	cursor: pointer;
-	font-size: 0.8125rem;
-	font-weight: 600;
+	font-size: var(--dcc-text-sm);
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 	text-align: start;
 	line-height: 1.4;
@@ -87,7 +87,7 @@
 
 .dcc-lesson-picker-count {
 	margin-inline-start: auto;
-	font-size: 0.75rem;
+	font-size: var(--dcc-text-xs);
 	font-weight: 400;
 	color: var(--dcc-text-secondary);
 }
@@ -96,8 +96,8 @@
 .dcc-lesson-picker-lessons {
 	list-style: none;
 	margin: 0;
-	padding-block: 4px 8px;
-	padding-inline: 28px 10px;
+	padding-block: var(--dcc-spacing-2xs) var(--dcc-spacing-xs);
+	padding-inline: var(--dcc-spacing-28) 10px;
 	border-top: 1px solid var(--dcc-bg-tertiary);
 }
 
@@ -110,21 +110,53 @@
 .dcc-lesson-picker-label {
 	display: flex;
 	align-items: center;
-	min-block-size: 24px;
+	min-block-size: var(--dcc-target-floor);
 	gap: 6px;
-	font-size: 0.8125rem;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	cursor: pointer;
 	line-height: 1.4;
 }
 
 .dcc-lesson-picker-label input[type="checkbox"] {
-	width: 16px;
-	height: 16px;
-	min-width: 16px;
+	width: var(--dcc-spacing-md);
+	height: var(--dcc-spacing-md);
+	min-width: var(--dcc-spacing-md);
 	margin: 0;
 	flex-shrink: 0;
 	accent-color: var(--wp-admin-theme-color, #2271b1);
+}
+
+/* D-29: a lesson's length sits at the end of its row; the label keeps the rest. */
+.dcc-lesson-picker-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dcc-spacing-2xs) var(--dcc-spacing-xs);
+}
+
+.dcc-lesson-picker-row > .dcc-lesson-picker-label {
+	flex: 1 1 12rem;
+}
+
+.dcc-lesson-length {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--dcc-spacing-2xs);
+	font-size: var(--dcc-text-xs);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-lesson-length input[type="number"] {
+	inline-size: 4.5em;
+	min-block-size: var(--dcc-target-floor);
+	padding-block: 0;
+	padding-inline: var(--dcc-spacing-2xs);
+	font-size: var(--dcc-text-sm);
+}
+
+.dcc-lesson-length input[type="number"]:disabled {
+	color: var(--dcc-text-secondary);
 }
 
 /* WCAG 2.3.3 Animation from Interactions: this file carries a transition, so it

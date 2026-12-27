@@ -41,6 +41,23 @@ const getDefaultTimelineForm = () => ({
 	break_periods: [],
 });
 
+/**
+ * Form values of a stored timeline.
+ *
+ * @param {Object} timeline - The timeline being edited.
+ * @return {Object} Form state.
+ */
+const buildFormFromTimeline = (timeline) => {
+	const type = canonicalTimelineType(timeline.type);
+	const rolling = 'rolling' === type;
+	return {
+		timeline_type: type,
+		start_date: rolling ? '' : normalizeTimelineDateValue(timeline.start),
+		end_date: rolling ? '' : normalizeTimelineDateValue(timeline.end),
+		break_periods: timeline.meta?.break_periods || [],
+	};
+};
+
 /** Map legacy DB type values to canonical types. */
 const LEGACY_TYPE_MAP = { semester: 'fixed', custom: 'fixed', enrolment: 'rolling' };
 const canonicalTimelineType = (type) => LEGACY_TYPE_MAP[type] ?? type;
@@ -73,7 +90,9 @@ const timelineTypeCopy = {
  * @param {Function} props.onSuccess       - Success callback; receives (timelineId, message)
  * @param {Function} props.putJSON         - Function to put JSON data
  * @param {Object}   props.editingTimeline - Timeline being edited
- * @param {Function} props.onCancel        - Cancel callback
+ * @param {Function} props.onSaved         - Called after a save, once onSuccess has run
+ * @param {Function} props.onCancel        - Cancel button callback; the dialog decides whether to ask first
+ * @param {Object}   props.stateRef        - Ref the form keeps `{ dirty, submitting }` in, for the dialog
  * @return {Element} React element
  */
 export const TimelineForm = ({
@@ -81,9 +100,15 @@ export const TimelineForm = ({
 	onSuccess,
 	putJSON,
 	editingTimeline,
+	onSaved,
 	onCancel,
+	stateRef,
 }) => {
-	const [form, setForm] = useState(getDefaultTimelineForm);
+	const [form, setForm] = useState(() =>
+		editingTimeline
+			? buildFormFromTimeline(editingTimeline)
+			: getDefaultTimelineForm()
+	);
 	// Visible inline error only. Success closes the dialog, so it is announced
 	// through the persistent live region instead (announce()).
 	const [error, setError] = useState('');
@@ -102,16 +127,20 @@ export const TimelineForm = ({
 		setError('');
 
 		if (editingTimeline) {
-			const meta = editingTimeline.meta || {};
-			const type = canonicalTimelineType(editingTimeline.type);
-			setForm({
-				timeline_type: type,
-				start_date: 'rolling' === type ? '' : normalizeTimelineDateValue(editingTimeline.start),
-				end_date: 'rolling' === type ? '' : normalizeTimelineDateValue(editingTimeline.end),
-				break_periods: meta.break_periods || [],
-			});
+			setForm(buildFormFromTimeline(editingTimeline));
 		}
 	}, [editingTimeline]);
+
+	// Tell the dialog, which owns Escape and the close button, what closing would lose.
+	useEffect(() => {
+		stateRef.current = {
+			dirty:
+				!!editingTimeline &&
+				JSON.stringify(form) !==
+					JSON.stringify(buildFormFromTimeline(editingTimeline)),
+			submitting,
+		};
+	});
 
 	const handleSubmit = async (event) => {
 		event.preventDefault();
@@ -161,21 +190,12 @@ export const TimelineForm = ({
 				);
 			}
 
-			if (onCancel) {
-				onCancel();
-			}
+			onSaved();
 		} catch (err) {
 			showError(err.message);
 		} finally {
 			inFlightRef.current = false;
 			setSubmitting(false);
-		}
-	};
-
-	const handleCancel = () => {
-		setError('');
-		if (onCancel) {
-			onCancel();
 		}
 	};
 
@@ -197,6 +217,7 @@ export const TimelineForm = ({
 				{
 					id: 'dcc-timeline-type',
 					value: form.timeline_type,
+					disabled: submitting,
 					onChange: (event) =>
 						setForm({ ...form, timeline_type: event.target.value }),
 				},
@@ -227,6 +248,7 @@ export const TimelineForm = ({
 				id: 'dcc-timeline-start-date',
 				type: 'date',
 				value: form.start_date,
+				readOnly: submitting,
 				onChange: (event) =>
 					setForm({ ...form, start_date: event.target.value }),
 				required: true,
@@ -247,6 +269,7 @@ export const TimelineForm = ({
 				id: 'dcc-timeline-end-date',
 				type: 'date',
 				value: form.end_date,
+				readOnly: submitting,
 				min: form.start_date || undefined,
 				onChange: (event) =>
 					setForm({ ...form, end_date: event.target.value }),
@@ -261,16 +284,23 @@ export const TimelineForm = ({
 		form.timeline_type !== 'rolling' &&
 		createElement(BreakPeriodsManager, {
 			breakPeriods: form.break_periods || [],
+			locked: submitting,
 			onChange: (breaks) => setForm({ ...form, break_periods: breaks }),
 		}),
-		error && createElement('p', { className: 'dcc-status' }, error),
 		createElement(DialogFooter, {
+			status:
+				error &&
+				createElement(
+					'p',
+					{ className: 'dcc-form-status dcc-form-error' },
+					error
+				),
 			secondary: createElement(
 				'button',
 				{
 					type: 'button',
 					className: 'dcc-button dcc-button--ghost',
-					onClick: handleCancel,
+					onClick: onCancel,
 				},
 				__('Cancel', 'dantian-course-cadence')
 			),

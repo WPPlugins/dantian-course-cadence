@@ -293,8 +293,8 @@ final class AdminPrintView {
 	 */
 	private static function bad_request(): void {
 		wp_die(
-			esc_html__( 'That report cannot be printed.', 'dantian-course-cadence' ),
-			esc_html__( 'Bad request', 'dantian-course-cadence' ),
+			esc_html__( 'That report cannot be printed. Go back and use the Print button on the screen you want.', 'dantian-course-cadence' ),
+			esc_html__( 'Report not found', 'dantian-course-cadence' ),
 			[ 'response' => 400 ]
 		);
 	}
@@ -350,11 +350,11 @@ final class AdminPrintView {
 				break;
 			case 'suggestions':
 				require_once DHCC_PLUGIN_DIR . '/src/php/services/PendingSuggestionsPage.php';
-				( new PendingSuggestionsPage() )->render_report( admin_url( 'admin.php?page=dantian-course-cadence-pending' ) );
+				( new PendingSuggestionsPage() )->render_report( true );
 				break;
 			case 'audit-log':
 				require_once DHCC_PLUGIN_DIR . '/src/php/services/AuditLogPage.php';
-				( new AuditLogPage() )->render_log_entries( 'dantian-course-cadence', 'log' );
+				( new AuditLogPage() )->render_log_entries( 'dantian-course-cadence', 'log', true );
 				break;
 		}
 	}

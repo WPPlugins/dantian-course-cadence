@@ -3,7 +3,7 @@
  * Plugin Name: Dantian Course Cadence
  * Plugin URI: https://studio.dantianhealth.com.au/plugins/course-cadence/
  * Description: Plan, schedule, and deliver structured weekly guidance for cohort courses. Integrates with Tutor LMS and LifterLMS, or runs standalone.
- * Version: 1.0.1
+ * Version: 1.1.0
  * Author: Dantian Health Digital Wellness
  * Author URI: https://studio.dantianhealth.com.au
  * License: GPL-2.0-or-later
@@ -29,7 +29,7 @@ if ( ! defined( 'DHCC_PLUGIN_DIR' ) ) {
 }
 
 if ( ! defined( 'DHCC_PLUGIN_VERSION' ) ) {
-	define( 'DHCC_PLUGIN_VERSION', '1.0.1' );
+	define( 'DHCC_PLUGIN_VERSION', '1.1.0' );
 }
 
 if ( ! defined( 'DHCC_PLUGIN_SLUG' ) ) {
@@ -42,9 +42,14 @@ if ( ! defined( 'DHCC_PLUGIN_SLUG' ) ) {
  * Plugin::check_database_tables(). A stored version at or above it is current.
  *
  * v1 (2026-11-11): the schema create_tables() declares, the baseline for WordPress.org.
+ * v2 (2026-11-16): `prompt_type` on dhcc_prompts and dhcc_prompt_versions (Session plan /
+ *                  Notice, phase B D-21). dbDelta adds it; no data step (D-22).
+ *                  Also (2026-11-17, still unreleased v2): `session_id`, `session_type`,
+ *                  `session_date`, `session_state` on dhcc_prompts (session-linked prompts,
+ *                  D-04′/D-30). All NULL for an unlinked prompt; no data step.
  */
 if ( ! defined( 'DHCC_DB_VERSION' ) ) {
-	define( 'DHCC_DB_VERSION', 1 );
+	define( 'DHCC_DB_VERSION', 2 );
 }
 
 require_once DHCC_PLUGIN_DIR . '/src/php/Autoloader.php';

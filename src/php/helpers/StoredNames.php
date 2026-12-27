@@ -65,6 +65,7 @@ final class StoredNames {
 		'dhcc_schedule_saved',
 		'dhcc_student_guidance_url',
 		'dhcc_trainer_edit_url',
+		'dhcc_trainer_session_mode',
 		'dhcc_unsubscribe_enabled',
 		// State written directly.
 		'dhcc_alert_preview_sent_for',
@@ -74,6 +75,8 @@ final class StoredNames {
 		'dhcc_last_dispatch_completed',
 		'dhcc_migration_incomplete',
 		'dhcc_schema_compat_verdict',
+		'dhcc_send_now_prompts',
+		'dhcc_session_link_checks',
 		'dhcc_setup_test_email_sent',
 		'dhcc_timeline_provider_backfill',
 		'dhcc_welcome_state',
@@ -191,6 +194,18 @@ final class StoredNames {
 		'dhcc_email_prefs_optout',
 		'dhcc_trainer_email_optout',
 		'dhcc_trainer_view_mode',
+		'dhcc_trainer_course_mode',
+	);
+
+	/**
+	 * Post meta keys, by exact name. The leading underscore keeps them out of the editor's
+	 * Custom Fields box. `_dhcc_lesson_minutes` (LessonDurationService, 1.1.0) is a lesson's
+	 * length entered in Cadence when its LMS stores none. Removed by the opt-in purge.
+	 *
+	 * @var string[]
+	 */
+	public const POST_META = array(
+		'_dhcc_lesson_minutes',
 	);
 
 	/**

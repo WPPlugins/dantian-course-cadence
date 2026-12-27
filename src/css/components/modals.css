@@ -125,7 +125,7 @@ html:has(.dcc-dialog[open]) {
 .dcc-modal-header h3 {
 	margin: 0;
 	font-size: 1.125rem;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 	flex: 1;
 	min-inline-size: 0;
@@ -160,8 +160,8 @@ html:has(.dcc-dialog[open]) {
 	   (#50545a) is 7.24:1; the on-tinted variant also holds 5.56:1 on a #dcdcde fill, where
 	   #646970 is only 4.04:1 */
 	color: var(--dcc-text-secondary-on-tinted);
-	inline-size: 44px;
-	block-size: 44px;
+	inline-size: var(--dcc-target-min);
+	block-size: var(--dcc-target-min);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -217,16 +217,26 @@ html:has(.dcc-dialog[open]) {
 	border-block-start: 1px solid var(--dcc-border);
 	background: var(--dcc-bg-secondary);
 	flex-shrink: 0;
+
+	/* The primary action stays in view while the body scrolls, at every width (UX-09). */
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
 }
 
-/* Small screens: keep the primary action in view while the body scrolls */
-@media (max-width: 639px) {
+/* The outcome of the last save, on its own row above the buttons (H5). On a narrow screen the
+   stack is reversed, so `order` puts it back on top. */
+.dcc-modal-footer__status {
+	order: 1;
+	flex: 0 0 auto;
+}
 
-	.dcc-modal-footer {
-		position: sticky;
-		inset-block-end: 0;
-		z-index: 1;
-	}
+.dcc-modal-footer__status > p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
 
 	/* React forms put the footer inside the scrolling body: bleed it to the body edges. */
 	.dcc-modal-body .dcc-modal-footer {
@@ -238,17 +248,35 @@ html:has(.dcc-dialog[open]) {
 @media (min-width: 640px) {
 
 	.dcc-modal-footer {
-		flex-direction: row;
+		flex-flow: row wrap;
 		justify-content: flex-end;
 		gap: var(--dcc-spacing-sm);
 		padding: var(--dcc-spacing-lg);
 	}
 
-	/* A footer inside the body (a form's own action row) is a separated row, not a bar. */
-	.dcc-modal-body .dcc-modal-footer {
-		padding: var(--dcc-spacing-sm) 0 0;
-		background: transparent;
+	.dcc-modal-footer__status {
+		order: 0;
+		flex-basis: 100%;
 	}
+
+	/* A footer inside the body (a form's own action row) covers the fields scrolling under it,
+	   down to the edge of the dialog. */
+	.dcc-modal-body .dcc-modal-footer {
+		inset-block-end: calc(-1 * var(--dcc-spacing-lg));
+		margin-inline: calc(-1 * var(--dcc-spacing-lg));
+		padding-block: var(--dcc-spacing-sm);
+	}
+}
+
+/* One footer button size for every dialog on the member pages (UX-16). In wp-admin the footers use
+   WordPress's own size: core's .button as it is, .dcc-button through buttons-admin.css (M13). */
+.dcc-modal-footer .dcc-button {
+	min-block-size: var(--dcc-target-min);
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-lg);
+	font-size: var(--dcc-text-base);
+	font-weight: var(--dcc-font-weight-medium);
+	line-height: 1.5;
+	border-radius: var(--dcc-radius-lg);
 }
 
 /* ==========================================================================

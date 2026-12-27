@@ -59,100 +59,135 @@ final class AuditLogPage {
 			// Legacy/alternate CRUD spellings kept for backward compatibility
 			// with any pre-existing rows; current writers use the past-tense
 			// forms below. Label-only — never offered as a filter option.
-			'create'                 => [
+			'create'                         => [
 				'label'  => __( 'Created', 'dantian-course-cadence' ),
 				'badge'  => 'active',
 				'legacy' => true,
 			],
-			'update'                 => [
+			'update'                         => [
 				'label'  => __( 'Updated', 'dantian-course-cadence' ),
 				'badge'  => 'pending',
 				'legacy' => true,
 			],
-			'delete'                 => [
+			'delete'                         => [
 				'label'  => __( 'Deleted', 'dantian-course-cadence' ),
 				'badge'  => 'error',
 				'legacy' => true,
 			],
-			'approve'                => [
+			'approve'                        => [
 				'label'  => __( 'Approved', 'dantian-course-cadence' ),
 				'badge'  => 'active',
 				'legacy' => true,
 			],
-			'reject'                 => [
+			'reject'                         => [
 				'label'  => __( 'Rejected', 'dantian-course-cadence' ),
 				'badge'  => 'error',
 				'legacy' => true,
 			],
 			// Live writers (TimelineService, PromptService, NativeClassService).
-			'created'                => [
+			'created'                        => [
 				'label' => __( 'Created', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
-			'updated'                => [
+			'updated'                        => [
 				'label' => __( 'Updated', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
-			'deleted'                => [
+			'deleted'                        => [
 				'label' => __( 'Deleted', 'dantian-course-cadence' ),
 				'badge' => 'error',
 			],
 			// NativeClassService: class lifecycle and membership.
-			'archived'               => [
+			'archived'                       => [
 				'label' => __( 'Archived', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
-			'restored'               => [
+			'restored'                       => [
 				'label' => __( 'Restored', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
-			'member_added'           => [
+			'member_added'                   => [
 				'label' => __( 'Member Added', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
-			'member_removed'         => [
+			'member_removed'                 => [
 				'label' => __( 'Member Removed', 'dantian-course-cadence' ),
 				'badge' => 'error',
 			],
 			// PromptEditService: a suggested edit awaiting review, then its outcome.
-			'suggested'              => [
+			'suggested'                      => [
 				'label' => __( 'Suggested', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
-			'approved'               => [
+			'approved'                       => [
 				'label' => __( 'Approved', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
-			'rejected'               => [
+			'rejected'                       => [
 				'label' => __( 'Rejected', 'dantian-course-cadence' ),
 				'badge' => 'error',
 			],
 			// TimelineCopyService: an entire timeline copied to another course.
-			'copied'                 => [
+			'copied'                         => [
 				'label' => __( 'Copied', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
 			// PromptService — an empty week inserted, shifting later weeks up.
-			'dhcc_week_inserted'     => [
+			'dhcc_week_inserted'             => [
 				'label' => __( 'Week Inserted', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
 			// PromptService: a single prompt moved to a different week.
-			'dhcc_prompt_moved'      => [
+			'dhcc_prompt_moved'              => [
 				'label' => __( 'Prompt Moved', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
+			// SessionLinkService: a prompt linked to, or unlinked from, a Training Hub session.
+			'dhcc_prompt_session_linked'     => [
+				'label' => __( 'Linked to Session', 'dantian-course-cadence' ),
+				'badge' => 'pending',
+			],
+			'dhcc_prompt_session_unlinked'   => [
+				'label' => __( 'Unlinked from Session', 'dantian-course-cadence' ),
+				'badge' => 'pending',
+			],
+			// SessionDriftService (S2): a linked prompt's session moved or went; the flag cleared; the admin kept the week.
+			'dhcc_prompt_session_flagged'    => [
+				'label' => __( 'Session Flagged', 'dantian-course-cadence' ),
+				'badge' => 'pending',
+			],
+			'dhcc_prompt_session_cleared'    => [
+				'label' => __( 'Session Flag Cleared', 'dantian-course-cadence' ),
+				'badge' => 'active',
+			],
+			'dhcc_prompt_session_rechecked'  => [
+				'label' => __( 'Session Date Updated', 'dantian-course-cadence' ),
+				'badge' => 'active',
+			],
+			'dhcc_prompt_session_kept'       => [
+				'label' => __( 'Week Kept', 'dantian-course-cadence' ),
+				'badge' => 'active',
+			],
+			// SendNowService: a prompt moved into a week already sent, sent by hand or left unsent (D-35s).
+			'dhcc_prompt_send_now'           => [
+				'label' => __( 'Prompt Sent Now', 'dantian-course-cadence' ),
+				'badge' => 'active',
+			],
+			'dhcc_prompt_send_now_dismissed' => [
+				'label' => __( 'Send Now Dismissed', 'dantian-course-cadence' ),
+				'badge' => 'pending',
+			],
 			// PromptVersionService: an earlier version of a prompt restored (not the class un-archive 'restored').
-			'version_restored'       => [
+			'version_restored'               => [
 				'label' => __( 'Version Restored', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
 			// PendingCatchupService.
-			'dhcc_catchup_dismissed' => [
+			'dhcc_catchup_dismissed'         => [
 				'label' => __( 'Catch-up Dismissed', 'dantian-course-cadence' ),
 				'badge' => 'pending',
 			],
-			'dhcc_catchup_restored'  => [
+			'dhcc_catchup_restored'          => [
 				'label' => __( 'Catch-up Restored', 'dantian-course-cadence' ),
 				'badge' => 'active',
 			],
@@ -280,19 +315,19 @@ final class AuditLogPage {
 	 */
 	private static function activity_sentences(): array {
 		return [
-			'suggested'              => [
+			'suggested'                      => [
 				/* translators: %s: name of the user who suggested the edit. */
 				'prompt_edit' => __( '%s suggested an edit', 'dantian-course-cadence' ),
 			],
-			'approved'               => [
+			'approved'                       => [
 				/* translators: %s: name of the user who approved the edit. */
 				'prompt_edit' => __( '%s approved an edit', 'dantian-course-cadence' ),
 			],
-			'rejected'               => [
+			'rejected'                       => [
 				/* translators: %s: name of the user who rejected the edit. */
 				'prompt_edit' => __( '%s rejected an edit', 'dantian-course-cadence' ),
 			],
-			'created'                => [
+			'created'                        => [
 				/* translators: %s: name of the user who created the timeline. */
 				'timeline' => __( '%s created a timeline', 'dantian-course-cadence' ),
 				/* translators: %s: name of the user who created the prompt. */
@@ -300,7 +335,7 @@ final class AuditLogPage {
 				/* translators: %s: name of the user who created the class. */
 				'class'    => __( '%s created a class', 'dantian-course-cadence' ),
 			],
-			'updated'                => [
+			'updated'                        => [
 				/* translators: %s: name of the user who updated the timeline. */
 				'timeline' => __( '%s updated a timeline', 'dantian-course-cadence' ),
 				/* translators: %s: name of the user who updated the prompt. */
@@ -308,7 +343,7 @@ final class AuditLogPage {
 				/* translators: %s: name of the user who updated the class. */
 				'class'    => __( '%s updated a class', 'dantian-course-cadence' ),
 			],
-			'deleted'                => [
+			'deleted'                        => [
 				/* translators: %s: name of the user who deleted the timeline. */
 				'timeline' => __( '%s deleted a timeline', 'dantian-course-cadence' ),
 				/* translators: %s: name of the user who deleted the prompt. */
@@ -316,45 +351,77 @@ final class AuditLogPage {
 				/* translators: %s: name of the user who deleted the class. */
 				'class'    => __( '%s deleted a class', 'dantian-course-cadence' ),
 			],
-			'archived'               => [
+			'archived'                       => [
 				/* translators: %s: name of the user who archived the class. */
 				'class' => __( '%s archived a class', 'dantian-course-cadence' ),
 			],
-			'restored'               => [
+			'restored'                       => [
 				/* translators: %s: name of the user who restored the class. */
 				'class' => __( '%s restored a class', 'dantian-course-cadence' ),
 			],
-			'member_added'           => [
+			'member_added'                   => [
 				/* translators: %s: name of the user who added a member to the class. */
 				'class' => __( '%s added a member to a class', 'dantian-course-cadence' ),
 			],
-			'member_removed'         => [
+			'member_removed'                 => [
 				/* translators: %s: name of the user who removed a member from the class. */
 				'class' => __( '%s removed a member from a class', 'dantian-course-cadence' ),
 			],
-			'copied'                 => [
+			'copied'                         => [
 				/* translators: %s: name of the user who copied the timeline. */
 				'timeline' => __( '%s copied a timeline', 'dantian-course-cadence' ),
 			],
 			// PromptService: an empty week inserted, and a prompt moved to another week.
-			'dhcc_week_inserted'     => [
+			'dhcc_week_inserted'             => [
 				/* translators: %s: name of the user who inserted a week into the timeline. */
 				'timeline' => __( '%s inserted a week into a timeline', 'dantian-course-cadence' ),
 			],
-			'dhcc_prompt_moved'      => [
+			'dhcc_prompt_moved'              => [
 				/* translators: %s: name of the user who moved the prompt to another week. */
 				'prompt' => __( '%s moved a prompt', 'dantian-course-cadence' ),
 			],
-			'version_restored'       => [
+			'dhcc_prompt_session_linked'     => [
+				/* translators: %s: name of the user who linked the prompt to a session. */
+				'prompt' => __( '%s linked a prompt to a session', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_session_unlinked'   => [
+				/* translators: %s: name of the user who unlinked the prompt from its session. */
+				'prompt' => __( '%s unlinked a prompt from its session', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_session_flagged'    => [
+				/* translators: %s: name of the user whose request ran the check (System for a scheduled check). */
+				'prompt' => __( 'A session check (%s) flagged a linked prompt', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_session_cleared'    => [
+				/* translators: %s: name of the user whose request ran the check (System for a scheduled check). */
+				'prompt' => __( 'A session check (%s) cleared a linked prompt’s flag', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_session_rechecked'  => [
+				/* translators: %s: name of the user whose request ran the check (System for a scheduled check). */
+				'prompt' => __( 'A session check (%s) updated a linked prompt’s session date', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_session_kept'       => [
+				/* translators: %s: name of the user who kept the prompt's week. */
+				'prompt' => __( '%s kept a linked prompt’s week after its session changed', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_send_now'           => [
+				/* translators: %s: name of the user who sent the prompt. */
+				'prompt' => __( '%s sent a prompt that had moved into a week already sent', 'dantian-course-cadence' ),
+			],
+			'dhcc_prompt_send_now_dismissed' => [
+				/* translators: %s: name of the user who dismissed it. */
+				'prompt' => __( '%s left a prompt that had moved into a week already sent unsent', 'dantian-course-cadence' ),
+			],
+			'version_restored'               => [
 				/* translators: %s: name of the user who restored an earlier version of the prompt. */
 				'prompt' => __( '%s restored an earlier version of a prompt', 'dantian-course-cadence' ),
 			],
 			// PendingCatchupService logs these against the course; the sentence stays noun-free (D0030).
-			'dhcc_catchup_dismissed' => [
+			'dhcc_catchup_dismissed'         => [
 				/* translators: %s: name of the user who dismissed a student's pending catch-up. */
 				'course' => __( '%s dismissed a catch-up', 'dantian-course-cadence' ),
 			],
-			'dhcc_catchup_restored'  => [
+			'dhcc_catchup_restored'          => [
 				/* translators: %s: name of the user who restored a student's dismissed catch-up. */
 				'course' => __( '%s restored a catch-up', 'dantian-course-cadence' ),
 			],
@@ -437,7 +504,7 @@ final class AuditLogPage {
 	 * The one place the reviewed-suggestion record is addressed: the Overview summary counts and the
 	 * Pending Suggestions page both link here (2E-007).
 	 *
-	 * @param string $action Stored action to narrow to ('approve' or 'reject'), '' for every action.
+	 * @param string $action Stored action to narrow to ('approved' or 'rejected'), '' for every action.
 	 * @return string Admin URL (unescaped; escape with esc_url() on output).
 	 */
 	public static function edit_suggestions_url( string $action = '' ): string {
@@ -482,14 +549,16 @@ final class AuditLogPage {
 	 * Render the filter form and the log table — no heading.
 	 *
 	 * Shared by render_log_table() and the standalone print view (AdminPrintView), so the
-	 * printed log is the screen's own markup. The filter form submits to admin.php with the
-	 * host page + tab as hidden fields, so it lands on the host screen from either place.
+	 * printed log is the screen's own table. The filter form submits to admin.php with the
+	 * host page + tab as hidden fields.
 	 *
 	 * @param string $page_slug Host admin page slug (for the filter form).
 	 * @param string $tab       Host tab to preserve across filter submits.
+	 * @param bool   $read_only True for the print view (C14): the filters in use as text, every row up to
+	 *                          AuditLogListTable::PRINT_LIMIT, and no controls or page links.
 	 * @return void
 	 */
-	public function render_log_entries( string $page_slug, string $tab = '' ): void {
+	public function render_log_entries( string $page_slug, string $tab = '', bool $read_only = false ): void {
 		// PRIV-5: capability checked here too — the print view calls this directly.
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
@@ -499,8 +568,15 @@ final class AuditLogPage {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 		}
 
-		$table = new AuditLogListTable( $this->audit_service );
+		$table = new AuditLogListTable( $this->audit_service, $read_only );
 		$table->prepare_items();
+
+		if ( $read_only ) {
+			$this->render_filters_in_use();
+			$table->render_print_note();
+			$table->display();
+			return;
+		}
 
 		printf( '<form method="get" action="%s">', esc_url( admin_url( 'admin.php' ) ) );
 		printf( '<input type="hidden" name="page" value="%s" />', esc_attr( $page_slug ) );
@@ -510,6 +586,24 @@ final class AuditLogPage {
 		$this->render_filters();
 		$table->display();
 		echo '</form>';
+	}
+
+	/**
+	 * The filters in use, as text, for the print view. Nothing when the log is not filtered.
+	 */
+	private function render_filters_in_use(): void {
+		$entity = isset( $_GET['entity_type'] ) ? sanitize_key( wp_unslash( $_GET['entity_type'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display filter, no state change.
+		$action = isset( $_GET['filter_action'] ) ? sanitize_key( wp_unslash( $_GET['filter_action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display filter, no state change.
+		$in_use = array_filter(
+			[
+				'' !== $entity ? ( self::filter_entities()[ $entity ] ?? self::entity_label( $entity ) ) : '',
+				'' !== $action ? self::action_label( $action ) : '',
+			]
+		);
+		if ( $in_use ) {
+			/* translators: %s: comma-separated list of the filters in use. */
+			printf( '<p>%s</p>', esc_html( sprintf( __( 'Filtered by: %s', 'dantian-course-cadence' ), implode( ', ', $in_use ) ) ) );
+		}
 	}
 
 	/**
@@ -568,6 +662,16 @@ final class AuditLogPage {
  */
 class AuditLogListTable extends \WP_List_Table {
 
+	/** The most rows a print view lists; it says so when there are more. */
+	public const PRINT_LIMIT = 1000;
+
+	/**
+	 * Whether this is the print view: one page, no sorting and no page links.
+	 *
+	 * @var bool
+	 */
+	private bool $read_only;
+
 	/**
 	 * Audit service.
 	 *
@@ -589,8 +693,10 @@ class AuditLogListTable extends \WP_List_Table {
 	 * Initialize the class.
 	 *
 	 * @param AuditService $audit_service Audit log data service.
+	 * @param bool         $read_only     True for the print view.
 	 */
-	public function __construct( AuditService $audit_service ) {
+	public function __construct( AuditService $audit_service, bool $read_only = false ) {
+		$this->read_only     = $read_only;
 		$this->audit_service = $audit_service;
 
 		parent::__construct(
@@ -623,7 +729,7 @@ class AuditLogListTable extends \WP_List_Table {
 	 * orderby is requested, so the header carries aria-sort and its first click reverses the order.
 	 */
 	public function get_sortable_columns(): array {
-		return [
+		return $this->read_only ? [] : [
 			'created_at' => [ 'created_at', true, '', '', 'desc' ],
 		];
 	}
@@ -653,8 +759,8 @@ class AuditLogListTable extends \WP_List_Table {
 
 		$this->_column_headers = [ $columns, $hidden, $sortable ];
 
-		$per_page = 30;
-		$current  = $this->get_pagenum();
+		$per_page = $this->read_only ? self::PRINT_LIMIT : 30;
+		$current  = $this->read_only ? 1 : $this->get_pagenum();
 
 		$args = [
 			'limit'  => $per_page,
@@ -700,6 +806,73 @@ class AuditLogListTable extends \WP_List_Table {
 				'total_pages' => (int) ceil( $total / $per_page ),
 			]
 		);
+	}
+
+	/**
+	 * Nothing to list: say whether a filter is the reason, and offer the way out.
+	 */
+	public function no_items(): void {
+		$filtered = array_filter(
+			[
+				isset( $_GET['entity_type'] ) ? sanitize_key( wp_unslash( $_GET['entity_type'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display filter, no state change.
+				isset( $_GET['filter_action'] ) ? sanitize_key( wp_unslash( $_GET['filter_action'] ) ) : '', // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display filter, no state change.
+			]
+		);
+		if ( ! $filtered ) {
+			esc_html_e( 'No activity recorded yet.', 'dantian-course-cadence' );
+			return;
+		}
+		esc_html_e( 'No activity matches this filter.', 'dantian-course-cadence' );
+		if ( ! $this->read_only ) {
+			printf(
+				' <a href="%s">%s</a>',
+				esc_url( remove_query_arg( [ 'entity_type', 'filter_action', 'filter_submit', 'paged', '_wpnonce', '_wp_http_referer', 'action', 'action2' ] ) ),
+				esc_html__( 'Clear filters', 'dantian-course-cadence' )
+			);
+		}
+	}
+
+	/**
+	 * The "Show more details" button the core table adds to each row's first cell is a screen control.
+	 *
+	 * @param array  $item        Row.
+	 * @param string $column_name Current column.
+	 * @param string $primary     Primary column.
+	 * @return string
+	 */
+	protected function handle_row_actions( $item, $column_name, $primary ) {
+		return $this->read_only ? '' : parent::handle_row_actions( $item, $column_name, $primary );
+	}
+
+	/**
+	 * The bars above and below the table hold only page links: none in the print view.
+	 *
+	 * @param string $which 'top' or 'bottom'.
+	 */
+	protected function display_tablenav( $which ): void {
+		if ( ! $this->read_only ) {
+			parent::display_tablenav( $which );
+		}
+	}
+
+	/**
+	 * Say what a print view leaves out, when there are more rows than it lists.
+	 */
+	public function render_print_note(): void {
+		$total = (int) $this->get_pagination_arg( 'total_items' );
+		if ( $total > count( $this->items ) ) {
+			printf(
+				'<p>%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: 1: number of entries printed, 2: number of entries in the log. */
+						__( 'Showing %1$s of %2$s entries. Filter the Activity log before printing to list fewer.', 'dantian-course-cadence' ),
+						number_format_i18n( count( $this->items ) ),
+						number_format_i18n( $total )
+					)
+				)
+			);
+		}
 	}
 
 	/**
@@ -765,8 +938,22 @@ class AuditLogListTable extends \WP_List_Table {
 	 */
 	public function column_created_at( $item ): string {
 		// D-20: created_at is UTC — show it in the site timezone.
+		$item      = is_array( $item ) ? $item : [];
 		$formatted = DateHelper::format_utc_for_display( $item['created_at'] ?? '' );
-		return esc_html( '' !== $formatted ? $formatted : '—' );
+		$date      = esc_html( '' !== $formatted ? $formatted : '—' );
+		if ( $this->read_only ) {
+			return $date;
+		}
+
+		// UX-08: a phone shows this cell alone, so it says what happened too (hidden by CSS elsewhere).
+		$summary = array_filter(
+			[
+				AuditLogPage::action_label( $item['action'] ?? '' ),
+				AuditLogPage::entity_label( $item['entity_type'] ?? '' ),
+				self::format_course_week_context( $item, $this->lookup ),
+			]
+		);
+		return $date . '<span class="dcc-row-summary">' . esc_html( implode( ' · ', $summary ) ) . '</span>';
 	}
 
 	/**
@@ -968,13 +1155,47 @@ class AuditLogListTable extends \WP_List_Table {
 	 * @return string
 	 */
 	private static function course_name( int $course_ref, ?array &$lookup = null ): string {
-		if ( null === $lookup ) {
-			return CourseHelper::name( $course_ref );
+		if ( isset( $lookup['courses'][ $course_ref ] ) ) {
+			return $lookup['courses'][ $course_ref ];
 		}
-		if ( ! isset( $lookup['courses'][ $course_ref ] ) ) {
-			$lookup['courses'][ $course_ref ] = CourseHelper::name( $course_ref );
+		$name = CourseHelper::name( $course_ref );
+		if ( '' === $name ) {
+			$name = self::deleted_class_name( $course_ref );
 		}
-		return $lookup['courses'][ $course_ref ];
+		if ( null !== $lookup ) {
+			$lookup['courses'][ $course_ref ] = $name;
+		}
+		return $name;
+	}
+
+	/**
+	 * The last name the log holds for a deleted class, or '' (S-17).
+	 *
+	 * A class is archived before it can be deleted, and both rows store its label, so every row
+	 * about the class (its members, timeline and prompts) can still say which class it was.
+	 *
+	 * @param int $course_ref Course reference.
+	 * @return string
+	 */
+	private static function deleted_class_name( int $course_ref ): string {
+		if ( 'native' !== Providers\LmsProviderRegistry::active()?->get_id() ) {
+			return '';
+		}
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/AuditService.php';
+		$rows = ( new AuditService() )->get_logs(
+			[
+				'entity_type' => 'class',
+				'entity_id'   => $course_ref,
+				'limit'       => 10,
+			]
+		);
+		foreach ( $rows as $row ) {
+			$label = is_array( $row['metadata'] ?? null ) ? ( $row['metadata']['label'] ?? '' ) : '';
+			if ( is_string( $label ) && '' !== $label ) {
+				return $label;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -1017,6 +1238,56 @@ class AuditLogListTable extends \WP_List_Table {
 					(int) $metadata['to_week']
 				)
 			);
+		}
+
+		// D-31: how many earlier deliveries the move (or a link that moved it) marked to go again.
+		if ( 'dhcc_prompt_moved' === $action && ! empty( $metadata['resent_count'] ) ) {
+			$parts[] = esc_html(
+				sprintf(
+					/* translators: %d: number of people who will receive the prompt again */
+					_n( 'Marked to be sent again to %d person', 'Marked to be sent again to %d people', (int) $metadata['resent_count'], 'dantian-course-cadence' ),
+					(int) $metadata['resent_count']
+				)
+			);
+		}
+
+		// D-35s: who a Send now reached.
+		if ( 'dhcc_prompt_send_now' === $action ) {
+			$parts[] = esc_html(
+				sprintf(
+					/* translators: 1: number of students queued, 2: number of trainers sent it */
+					__( 'Students queued: %1$d · trainers sent: %2$d', 'dantian-course-cadence' ),
+					(int) ( $metadata['students_queued'] ?? 0 ),
+					(int) ( $metadata['trainers_sent'] ?? 0 )
+				)
+			);
+		}
+
+		// S2: what a session check saw.
+		if ( in_array( $action, [ 'dhcc_prompt_session_flagged', 'dhcc_prompt_session_cleared', 'dhcc_prompt_session_rechecked', 'dhcc_prompt_session_kept' ], true ) ) {
+			$states = [
+				'linked'  => __( 'in step with its session', 'dantian-course-cadence' ),
+				'moved'   => __( 'session moved', 'dantian-course-cadence' ),
+				'gone'    => __( 'session cancelled or removed', 'dantian-course-cadence' ),
+				'outside' => __( 'session outside the timeline', 'dantian-course-cadence' ),
+				'kept'    => __( 'week kept', 'dantian-course-cadence' ),
+			];
+			$state  = 'dhcc_prompt_session_kept' === $action ? 'kept' : (string) ( $metadata['state'] ?? '' );
+			$line   = $states[ $state ] ?? '';
+			if ( ! empty( $metadata['session_date'] ) ) {
+				$line .= ( '' !== $line ? ' · ' : '' ) . sprintf(
+					/* translators: %s: the session's date, Y-m-d */
+					__( 'session on %s', 'dantian-course-cadence' ),
+					(string) $metadata['session_date']
+				);
+			}
+			if ( ! empty( $metadata['session_week'] ) ) {
+				/* translators: %d: the week the session falls in */
+				$line .= ' ' . sprintf( __( '(week %d)', 'dantian-course-cadence' ), (int) $metadata['session_week'] );
+			}
+			if ( '' !== $line ) {
+				$parts[] = esc_html( ucfirst( $line ) );
+			}
 		}
 
 		// A restore records which version came back (PromptVersionService::rollback()).
@@ -1131,6 +1402,7 @@ class AuditLogListTable extends \WP_List_Table {
 			'body'           => __( 'Content', 'dantian-course-cadence' ),
 			'day_offset'     => __( 'Day offset', 'dantian-course-cadence' ),
 			'audience'       => __( 'Audience', 'dantian-course-cadence' ),
+			'prompt_type'    => __( 'Prompt type', 'dantian-course-cadence' ),
 			'attachments'    => __( 'Attachments', 'dantian-course-cadence' ),
 			'linked_lessons' => __( 'Linked lessons', 'dantian-course-cadence' ),
 		];

@@ -166,14 +166,16 @@ abstract class BaseRestController {
 	 *
 	 * Only digit scalars survive (a nested array or float never coerces to a post id), and each
 	 * id must be a lesson of $course_id as the active LMS provider reports it, so a prompt
-	 * cannot link an unrelated public post. Under Native the provider has no lessons, so the
-	 * result is empty.
+	 * cannot link an unrelated public post. Under Native the provider has no lessons, so
+	 * only lessons the prompt already links can come back.
 	 *
 	 * @param mixed $value     Raw linked_lessons value.
 	 * @param int   $course_id Course the prompt belongs to (resolved from its timeline).
+	 * @param int[] $stored    Lessons the prompt already links. They stay even when the provider does not list
+	 *                         them, so an edit does not drop a lesson that is unpublished for now (D1).
 	 * @return int[] Lesson IDs of the course, in request order, without duplicates.
 	 */
-	protected function sanitize_linked_lessons( $value, int $course_id ): array {
+	protected function sanitize_linked_lessons( $value, int $course_id, array $stored = [] ): array {
 		$requested = [];
 		foreach ( $this->sanitize_json_field( $value ) as $candidate ) {
 			if ( ( is_int( $candidate ) || is_string( $candidate ) ) && ctype_digit( (string) $candidate ) && absint( $candidate ) > 0 ) {
@@ -184,7 +186,7 @@ abstract class BaseRestController {
 			return [];
 		}
 
-		$course_lesson_ids = [];
+		$course_lesson_ids = array_map( 'intval', $stored );
 		foreach ( Providers\LmsProviderRegistry::active()?->get_course_lessons( $course_id ) ?? [] as $topic ) {
 			foreach ( $topic['lessons'] ?? [] as $lesson ) {
 				$course_lesson_ids[] = (int) ( $lesson['id'] ?? 0 );

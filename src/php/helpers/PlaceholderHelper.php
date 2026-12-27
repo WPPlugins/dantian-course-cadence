@@ -35,6 +35,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (tests/unit/listing-token-parity.test.php), a sample name would read as a real person in a list.
  */
 final class PlaceholderHelper {
+
+	/**
+	 * A placeholder token: `{key}`, or the legacy `{{key}}` that defaults and help taught before
+	 * R-2 (2026-07-04). Saved settings and prompts written then still hold `{{key}}`, so both
+	 * forms resolve; an unknown key is left exactly as written. Group 1 is the double form's key,
+	 * group 2 the single form's.
+	 */
+	private const TOKEN_PATTERN = '/\{\{([a-z_]+)\}\}|\{([a-z_]+)\}/';
 	/**
 	 * Resolve the friendly salutation name for an email greeting ("Hi {name},").
 	 *
@@ -244,9 +252,9 @@ final class PlaceholderHelper {
 		// PERFORMANCE: Use single regex callback instead of building search/replace arrays.
 		// This is 20-30% faster for texts with multiple placeholders.
 		$replaced = preg_replace_callback(
-			'/\{([a-z_]+)\}/',
+			self::TOKEN_PATTERN,
 			function ( $matches ) use ( $context ) {
-				$key = $matches[1];
+				$key = '' !== $matches[1] ? $matches[1] : $matches[2];
 				// Return escaped value if exists, otherwise keep original placeholder.
 				return isset( $context[ $key ] ) ? esc_html( (string) $context[ $key ] ) : $matches[0];
 			},
@@ -283,9 +291,9 @@ final class PlaceholderHelper {
 		}
 
 		$replaced = preg_replace_callback(
-			'/\{([a-z_]+)\}/',
+			self::TOKEN_PATTERN,
 			static function ( $matches ) use ( $context ) {
-				$key = $matches[1];
+				$key = '' !== $matches[1] ? $matches[1] : $matches[2];
 				// Plain text, tags stripped; unknown placeholders are kept verbatim.
 				return isset( $context[ $key ] ) ? wp_strip_all_tags( (string) $context[ $key ] ) : $matches[0];
 			},
@@ -316,7 +324,16 @@ final class PlaceholderHelper {
 	 * @return string Composed body HTML.
 	 */
 	public static function apply_template( string $template, string $prompts_html, array $context ): string {
-		$with_prompts = str_replace( '{prompts}', $prompts_html, $template );
+		// One pass, longest anchor first: the legacy {{prompts}} leaves no outer braces, and the
+		// inserted sections are never searched again (a prompt that mentions "{prompts}" must not
+		// pull the plan in a second time).
+		$with_prompts = strtr(
+			$template,
+			array(
+				'{{prompts}}' => $prompts_html,
+				'{prompts}'   => $prompts_html,
+			)
+		);
 		return self::replace_placeholders( $with_prompts, $context );
 	}
 

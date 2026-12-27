@@ -104,7 +104,7 @@
 	width: auto;
 	height: auto;
 	margin: 0;
-	padding: 8px 16px;
+	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
 	overflow: visible;
 	clip: auto;
 	clip-path: none;

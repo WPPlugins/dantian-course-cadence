@@ -179,26 +179,26 @@ final class EmailTrackingService {
 	}
 
 	/**
-	 * Check if any emails have been sent for a specific week.
+	 * Has anything of a timeline's week been delivered? See
+	 * EmailTrackingRepository::has_sent_for_timeline_week().
 	 *
-	 * @param int $course_id Course ID.
+	 * @param int $timeline_id Timeline ID.
 	 * @param int $week_number Week number.
-	 * @return bool True if emails sent.
+	 * @return bool True if anything of the week was delivered.
 	 */
-	public function has_sent_for_week( int $course_id, int $week_number ): bool {
-		return $this->repository->has_sent_for_week( $course_id, $week_number );
+	public function has_sent_for_timeline_week( int $timeline_id, int $week_number ): bool {
+		return $this->repository->has_sent_for_timeline_week( $timeline_id, $week_number );
 	}
 
 	/**
-	 * Get all week numbers that have had emails sent for a course.
+	 * The delivered week numbers of a timeline, as a set (array_flip'd) for O(1) isset checks in
+	 * week loops. See EmailTrackingRepository::get_sent_weeks_for_timeline().
 	 *
-	 * Returns a set (array_flip'd) for O(1) isset checks in week loops.
-	 *
-	 * @param int $course_id Course ID.
+	 * @param int $timeline_id Timeline ID.
 	 * @return array<int, int> Keys are week numbers that have been sent; values are original array indices.
 	 */
-	public function get_sent_weeks_for_course( int $course_id ): array {
-		return $this->repository->get_sent_weeks_for_course( $course_id );
+	public function get_sent_weeks_for_timeline( int $timeline_id ): array {
+		return $this->repository->get_sent_weeks_for_timeline( $timeline_id );
 	}
 
 	/**
@@ -207,7 +207,7 @@ final class EmailTrackingService {
 	 *
 	 * @param int   $course_id    Course ID.
 	 * @param int   $week_number  Week number.
-	 * @param array $week_prompts Prompt rows for this week (need id + created_at).
+	 * @param array $week_prompts Prompt rows for this week (need id, timeline_id + created_at; a legacy row vouches only for its own timeline's week).
 	 * @param int[] $user_ids     Candidate user IDs.
 	 * @return array<int, array<int, bool>> user_id => set of received prompt IDs.
 	 */
@@ -242,7 +242,7 @@ final class EmailTrackingService {
 	 *
 	 * @param int   $course_id Course ID.
 	 * @param int   $user_id   User ID.
-	 * @param array $prompts   Prompt rows (need id, week_number, created_at).
+	 * @param array $prompts   Prompt rows (need id, timeline_id, week_number, created_at; a legacy row vouches only for its own timeline's week).
 	 * @return array The subset of $prompts not yet received, order preserved.
 	 */
 	public function filter_unreceived_prompts( int $course_id, int $user_id, array $prompts ): array {
@@ -259,7 +259,7 @@ final class EmailTrackingService {
 	 *
 	 * @param int               $course_id Course ID.
 	 * @param int[]             $user_ids  User IDs.
-	 * @param array<int, array> $prompts_by_user user_id => prompt rows to test (need id, week_number, created_at).
+	 * @param array<int, array> $prompts_by_user user_id => prompt rows to test (need id, timeline_id, week_number, created_at; a legacy row vouches only for its own timeline's week).
 	 * @return array<int, array> user_id => the subset of that user's prompts not yet received, order preserved.
 	 */
 	public function filter_unreceived_prompts_for_users( int $course_id, array $user_ids, array $prompts_by_user ): array {
@@ -279,7 +279,7 @@ final class EmailTrackingService {
 	 * for the status rule): drop the prompts a user's delivery rows already claim.
 	 *
 	 * @param array $rows    The user's delivery rows for the course.
-	 * @param array $prompts Prompt rows (need id, week_number, created_at).
+	 * @param array $prompts Prompt rows (need id, timeline_id, week_number, created_at).
 	 * @return array The subset of $prompts not yet received, order preserved.
 	 */
 	private function apply_received_predicate( array $rows, array $prompts ): array {
@@ -288,7 +288,7 @@ final class EmailTrackingService {
 		}
 
 		$received_ids = [];
-		$legacy_weeks = []; // week_number => latest legacy sent_at (UTC).
+		$legacy_weeks = []; // "timeline_id:week_number" => latest legacy sent_at (UTC); a week belongs to its timeline.
 		foreach ( $rows as $row ) {
 			$status = (string) ( $row['status'] ?? '' );
 			// A superseded row or an exhausted failure is not a delivery claim — in either branch below.
@@ -303,7 +303,7 @@ final class EmailTrackingService {
 				$received_ids[ $pid ] = true;
 				continue;
 			}
-			$wk = (int) $row['week_number'];
+			$wk = (int) ( $row['timeline_id'] ?? 0 ) . ':' . (int) $row['week_number'];
 			if ( ! isset( $legacy_weeks[ $wk ] ) || $row['sent_at'] > $legacy_weeks[ $wk ] ) {
 				$legacy_weeks[ $wk ] = (string) $row['sent_at'];
 			}
@@ -317,7 +317,7 @@ final class EmailTrackingService {
 					if ( isset( $received_ids[ $pid ] ) ) {
 						return false;
 					}
-					$wk = (int) ( $p['week_number'] ?? 0 );
+					$wk = (int) ( $p['timeline_id'] ?? 0 ) . ':' . (int) ( $p['week_number'] ?? 0 );
 					if ( isset( $legacy_weeks[ $wk ] ) ) {
 						$created_utc = DateHelper::site_local_to_utc( (string) ( $p['created_at'] ?? '' ) );
 						if ( $legacy_weeks[ $wk ] >= $created_utc ) {

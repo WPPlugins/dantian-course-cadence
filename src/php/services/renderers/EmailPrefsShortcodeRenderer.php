@@ -16,6 +16,8 @@ require_once DHCC_PLUGIN_DIR . '/src/php/ajax/EmailPrefsAjaxHandler.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/BaseShortcodeRenderer.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/AdminPreview.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CourseHelper.php';
 
 /**
  * Email preferences shortcode renderer.
@@ -56,7 +58,7 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
 		}
 
 		$courses    = $this->get_enrolled_courses_for_user( $user_id );
-		$is_trainer = $this->is_trainer( $user_id );
+		$is_trainer = CourseHelper::is_trainer( $user_id );
 
 		if ( empty( $courses ) && ! $is_trainer ) {
 			// FR-1 (ruling Q3): an administrator with no enrolments gets the read-only "Preview as"
@@ -64,7 +66,8 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
 			if ( AdminPreview::may_preview() ) {
 				return $this->render_admin_preview( $atts );
 			}
-			return $this->render_notice( CourseHelper::labels()['not_enrolled_any'], 'info' );
+			// R-11: this page is about emails, so it does not send someone looking for "guidance here".
+			return $this->render_notice( __( 'You have no guidance emails to manage yet. If you expected to receive some, contact your trainer.', 'dantian-course-cadence' ), 'info' );
 		}
 
 		// XD-php-002: the auto-save status strings ship only with the rendered form.
@@ -126,15 +129,12 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
                         <input type="checkbox" id="%1$s" name="dhcc_email_prefs_courses[]" value="%2$d" class="dcc-email-pref-toggle" data-course-id="%2$d" %3$s />
                         <span>%4$s</span>
                     </label>
-                    <span class="dcc-email-pref-status" data-course-id="%2$d" aria-live="polite">%5$s</span>
+                    <span class="dcc-email-pref-status" data-course-id="%2$d" aria-live="polite"></span>
                 </div>',
 				esc_attr( $checkbox_id ),
 				$course_id,
 				checked( $is_opted_in, true, false ),
-				esc_html( $course['title'] ),
-				$is_opted_in
-					? '<span class="dcc-badge dcc-badge--small dcc-badge--active">' . esc_html__( 'Subscribed', 'dantian-course-cadence' ) . '</span>'
-					: '<span class="dcc-badge dcc-badge--small dcc-badge--inactive">' . esc_html__( 'Unsubscribed', 'dantian-course-cadence' ) . '</span>'
+				esc_html( $course['title'] )
 			);
 		}
 
@@ -192,9 +192,9 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
 		// (PrivacyDisclosure), so the retention and erasure wording cannot drift from it; the
 		// retention window is read from the live option.
 		$output .= sprintf(
-			'<details class="dcc-email-prefs-disclosure"><summary>%s</summary><p class="dcc-section-description">%s</p></details>',
+			'<details class="dcc-email-prefs-disclosure"><summary>%s</summary><ul><li>%s</li></ul></details>',
 			esc_html__( 'How we use this data', 'dantian-course-cadence' ),
-			esc_html( PrivacyDisclosure::student_notice() )
+			implode( '</li><li>', array_map( 'esc_html', PrivacyDisclosure::student_notice_parts() ) )
 		);
 
 		$warning_text = get_option( 'dhcc_email_prefs_warning', self::default_notice() );
@@ -245,26 +245,14 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
                         <input type="checkbox" id="%2$s" checked disabled />
                         <span>%3$s</span>
                     </label>
-                    <span class="dcc-email-pref-status"><span class="dcc-badge dcc-badge--small dcc-badge--active">%4$s</span></span>
                 </div>
             </fieldset>',
 			esc_html( CourseHelper::labels()['email_prefs_legend'] ),
 			esc_attr( 'dcc-email-pref-preview-' . $selected['id'] ),
-			esc_html( $selected['title'] ),
-			esc_html__( 'Subscribed', 'dantian-course-cadence' )
+			esc_html( $selected['title'] )
 		);
 
 		return $output . '</div>';
-	}
-
-	/**
-	 * Whether the user trains at least one course here (D0029: membership, not a capability).
-	 *
-	 * @param int $user_id User ID.
-	 */
-	private function is_trainer( int $user_id ): bool {
-		$provider = Providers\LmsProviderRegistry::active();
-		return $provider && $provider->is_user_instructor_account( $user_id );
 	}
 
 	/**
@@ -299,19 +287,92 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
                         <input type="checkbox" id="%1$s" name="dhcc_trainer_email_prefs[]" value="%2$s" class="dcc-email-pref-toggle" data-trainer-category="%2$s" %3$s />
                         <span>%4$s</span>
                     </label>
-                    <span class="dcc-email-pref-status" data-trainer-category="%2$s" aria-live="polite">%5$s</span>
+                    <span class="dcc-email-pref-status" data-trainer-category="%2$s" aria-live="polite"></span>
                 </div>',
 				esc_attr( 'dcc-trainer-email-pref-' . $category ),
 				esc_attr( $category ),
 				checked( $is_opted_in, true, false ),
-				esc_html( $label ),
-				$is_opted_in
-					? '<span class="dcc-badge dcc-badge--small dcc-badge--active">' . esc_html__( 'Subscribed', 'dantian-course-cadence' ) . '</span>'
-					: '<span class="dcc-badge dcc-badge--small dcc-badge--inactive">' . esc_html__( 'Unsubscribed', 'dantian-course-cadence' ) . '</span>'
+				esc_html( $label )
 			);
 		}
 
-		return $output . '</fieldset></div>';
+		$output .= '</fieldset>';
+
+		if ( SessionAllocation::offers_trainer_choice() ) {
+			$output .= $this->render_trainer_course_modes( $user_id );
+		}
+
+		return $output . '</div>';
+	}
+
+	/**
+	 * Render the trainer's per-course choice (D-09, D-10): one radio group per active cadence,
+	 * every week or only the weeks the trainer runs a session. Shown only when Training Hub
+	 * publishes the allocation and the site lets trainers choose (D-17).
+	 *
+	 * @param int $user_id Trainer.
+	 * @return string HTML.
+	 */
+	private function render_trainer_course_modes( int $user_id ): string {
+		$courses = SessionAllocation::active_cadences( $user_id );
+		$mine    = EmailPrefsAjaxHandler::get_trainer_own_session_courses( $user_id );
+		$noun    = CourseHelper::labels()['noun'] ?? '';
+
+		$output  = '<div class="dcc-email-prefs-trainer-sessions">';
+		$output .= sprintf( '<h4 id="dcc-trainer-session-weeks">%s</h4>', esc_html__( 'Which weeks of trainer guidance', 'dantian-course-cadence' ) );
+		$output .= sprintf(
+			'<p class="dcc-section-description">%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: %s: the entity noun, e.g. "class" or "course" */
+					__( 'For each %s you teach that is running now, choose whether you receive the weekly session plan every week, or only in the weeks you run a tutorial or clinic. Notices for the whole class still arrive every week. If you unsubscribe from the weekly trainer guidance above, you receive none, whatever you choose here.', 'dantian-course-cadence' ),
+					$noun
+				)
+			)
+		);
+
+		if ( empty( $courses ) ) {
+			return $output . sprintf(
+				'<p class="dcc-email-prefs-empty">%s</p></div>',
+				esc_html(
+					sprintf(
+						/* translators: %s: the entity noun, e.g. "class" or "course" */
+						__( 'You are not teaching a %s that is running now, so there is nothing to choose yet.', 'dantian-course-cadence' ),
+						$noun
+					)
+				)
+			);
+		}
+
+		$choices = [
+			EmailPrefsAjaxHandler::COURSE_MODE_ALL  => __( 'Every week', 'dantian-course-cadence' ),
+			EmailPrefsAjaxHandler::COURSE_MODE_MINE => __( 'Only the weeks I run a tutorial or clinic (notices for the whole class still arrive)', 'dantian-course-cadence' ),
+		];
+
+		foreach ( $courses as $course ) {
+			$course_id = (int) $course['id'];
+			$current   = in_array( $course_id, $mine, true ) ? EmailPrefsAjaxHandler::COURSE_MODE_MINE : EmailPrefsAjaxHandler::COURSE_MODE_ALL;
+
+			$output .= sprintf( '<fieldset class="dcc-email-prefs-group dcc-trainer-course-mode" data-course-id="%1$d"><legend>%2$s</legend>', $course_id, esc_html( $course['title'] ) );
+			foreach ( $choices as $value => $label ) {
+				$output .= sprintf(
+					'<div class="dcc-email-pref-row">
+                    <label for="%1$s" class="dcc-email-pref-label">
+                        <input type="radio" id="%1$s" name="dhcc_trainer_course_mode[%2$d]" value="%3$s" class="dcc-trainer-course-mode-option" data-course-id="%2$d" %4$s />
+                        <span>%5$s</span>
+                    </label>
+                </div>',
+					esc_attr( 'dcc-trainer-course-mode-' . $course_id . '-' . $value ),
+					$course_id,
+					esc_attr( $value ),
+					checked( $current, $value, false ),
+					esc_html( $label )
+				);
+			}
+			$output .= sprintf( '<span class="dcc-email-pref-status dcc-trainer-course-mode-status" data-course-id="%d" aria-live="polite"></span></fieldset>', $course_id );
+		}
+
+		return $output . '</div>';
 	}
 
 	/**
@@ -354,7 +415,7 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
 
 		// The trainer section is shown to trainers only, so only a trainer's choices are read:
 		// every kind the form offers and the trainer left unchecked is opted out.
-		if ( $this->is_trainer( $user_id ) ) {
+		if ( CourseHelper::is_trainer( $user_id ) ) {
 			$trainer_checked = ( isset( $_POST['dhcc_trainer_email_prefs'] ) && is_array( $_POST['dhcc_trainer_email_prefs'] ) )
 				? array_map( 'sanitize_key', wp_unslash( $_POST['dhcc_trainer_email_prefs'] ) )
 				: [];
@@ -362,12 +423,32 @@ final class EmailPrefsShortcodeRenderer extends BaseShortcodeRenderer {
 				$user_id,
 				array_diff( EmailPrefsAjaxHandler::TRAINER_CATEGORIES, $trainer_checked )
 			);
+
+			// The per-course choice (D-09): the form shows only the trainer's active cadences
+			// (recomputed here, so a forged course id decides nothing), so it decides only those.
+			// A choice stored for any other course is kept, as the AJAX save keeps it.
+			if ( SessionAllocation::offers_trainer_choice() ) {
+				$shown  = array_map( static fn( array $c ): int => (int) $c['id'], SessionAllocation::active_cadences( $user_id ) );
+				$posted = ( isset( $_POST['dhcc_trainer_course_mode'] ) && is_array( $_POST['dhcc_trainer_course_mode'] ) )
+					? array_map( 'sanitize_key', wp_unslash( $_POST['dhcc_trainer_course_mode'] ) )
+					: [];
+				$chosen = [];
+				foreach ( $shown as $course_id ) {
+					if ( EmailPrefsAjaxHandler::COURSE_MODE_MINE === ( $posted[ $course_id ] ?? '' ) ) {
+						$chosen[] = $course_id;
+					}
+				}
+				EmailPrefsAjaxHandler::set_trainer_own_session_courses(
+					$user_id,
+					array_merge( array_diff( EmailPrefsAjaxHandler::get_trainer_own_session_courses( $user_id ), $shown ), $chosen )
+				);
+			}
 		}
 
 		// Prefer the containing page's permalink carried in the form (M-2) — deterministic,
 		// and validated to a local URL. Fall back to the referer, then the site home.
 		$redirect = '';
-		if ( isset( $_POST['dhcc_prefs_redirect'] ) ) {
+		if ( isset( $_POST['dhcc_prefs_redirect'] ) && is_string( $_POST['dhcc_prefs_redirect'] ) ) {
 			$redirect = wp_validate_redirect( esc_url_raw( wp_unslash( $_POST['dhcc_prefs_redirect'] ) ), '' );
 		}
 		if ( '' === $redirect ) {

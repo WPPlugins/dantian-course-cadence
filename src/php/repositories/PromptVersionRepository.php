@@ -68,30 +68,34 @@ final class PromptVersionRepository {
 		}
 
 		for ( $attempt = 1; $attempt <= self::MAX_SAVE_ATTEMPTS; $attempt++ ) {
+			$row     = [
+				'prompt_id'      => $prompt_id,
+				'version_number' => $this->get_next_version_number( $prompt_id ),
+				'subject'        => sanitize_text_field( $prompt_data['subject'] ?? '' ),
+				'body'           => wp_kses_post( $prompt_data['body'] ?? '' ),
+				// get_prompt_by_id() returns these as RAW JSON strings (SELECT *);
+				// self::to_array() decodes-if-string so we store a single clean
+				// encoding (the old code re-encoded the raw string → a
+				// double-encoded value that rollback then decoded back to [] —
+				// silently dropping attachments as well as lessons). DB v7.
+				'attachments'    => wp_json_encode( self::to_array( $prompt_data['attachments'] ?? [] ) ),
+				'linked_lessons' => wp_json_encode( array_map( 'absint', self::to_array( $prompt_data['linked_lessons'] ?? [] ) ) ),
+				'placeholders'   => wp_json_encode( self::to_array( $prompt_data['placeholders'] ?? [] ) ),
+				'audience'       => $audience,
+				'day_offset'     => (int) ( $prompt_data['day_offset'] ?? 0 ),
+				'changed_by'     => $changed_by,
+				'change_source'  => sanitize_key( $change_source ),
+				'created_at'     => current_time( 'mysql' ),
+			];
+			$formats = [ '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' ];
+			// D-21: NULL is a Session plan, so only a Notice is named. D-35: an ordinary prompt's
+			// snapshot never names a column the history table may lack after a partial upgrade.
+			if ( PromptRepository::TYPE_NOTICE === PromptRepository::type_of( $prompt_data ) ) {
+				$row['prompt_type'] = PromptRepository::type_of( $prompt_data );
+				$formats[]          = '%s';
+			}
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom plugin table write; not available via WP_Query.
-			$result = $wpdb->insert(
-				$this->table_name,
-				[
-					'prompt_id'      => $prompt_id,
-					'version_number' => $this->get_next_version_number( $prompt_id ),
-					'subject'        => sanitize_text_field( $prompt_data['subject'] ?? '' ),
-					'body'           => wp_kses_post( $prompt_data['body'] ?? '' ),
-					// get_prompt_by_id() returns these as RAW JSON strings (SELECT *);
-					// self::to_array() decodes-if-string so we store a single clean
-					// encoding (the old code re-encoded the raw string → a
-					// double-encoded value that rollback then decoded back to [] —
-					// silently dropping attachments as well as lessons). DB v7.
-					'attachments'    => wp_json_encode( self::to_array( $prompt_data['attachments'] ?? [] ) ),
-					'linked_lessons' => wp_json_encode( array_map( 'absint', self::to_array( $prompt_data['linked_lessons'] ?? [] ) ) ),
-					'placeholders'   => wp_json_encode( self::to_array( $prompt_data['placeholders'] ?? [] ) ),
-					'audience'       => $audience,
-					'day_offset'     => (int) ( $prompt_data['day_offset'] ?? 0 ),
-					'changed_by'     => $changed_by,
-					'change_source'  => sanitize_key( $change_source ),
-					'created_at'     => current_time( 'mysql' ),
-				],
-				[ '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' ]
-			);
+			$result = $wpdb->insert( $this->table_name, $row, $formats );
 
 			if ( false !== $result ) {
 				return (int) $wpdb->insert_id;

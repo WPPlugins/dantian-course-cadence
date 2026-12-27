@@ -301,7 +301,38 @@ final class TestEmailSender {
 	 * @return array Array of user objects with limited data.
 	 */
 	public function get_enrolled_students( int $course_id ): array {
-		$student_ids = ( new EmailService() )->get_student_recipients( $course_id );
+		return $this->students_by_id( $course_id, ( new EmailService() )->get_student_recipients( $course_id ) );
+	}
+
+	/**
+	 * Every enrolled student of a course, with whether they opted out of its email (R-04).
+	 *
+	 * For the Manual Catch-up picker, which says why an opted-out student cannot be sent to: leaving
+	 * them out of the list gave no reason. Sending is still refused by the catch-up's own rule.
+	 *
+	 * @param int $course_id The course ID.
+	 * @return array<int, array{id:int, name:string, opted_out:bool}> Students, the opted-out ones last.
+	 */
+	public function get_enrolled_students_with_opt_out( int $course_id ): array {
+		$email      = new EmailService();
+		$recipients = array_map( 'intval', $email->get_student_recipients( $course_id ) );
+		$opted_out  = array_diff( array_map( 'intval', $email->get_users_for_course( $course_id, 'student' ) ), $recipients );
+		$is_out     = array_fill_keys( $opted_out, true );
+
+		return array_map(
+			static fn( array $student ): array => $student + [ 'opted_out' => isset( $is_out[ $student['id'] ] ) ],
+			$this->students_by_id( $course_id, array_merge( $recipients, $opted_out ) )
+		);
+	}
+
+	/**
+	 * ID and display name of the given students, in the given order.
+	 *
+	 * @param int   $course_id   The course ID, for the log.
+	 * @param int[] $student_ids Student user IDs.
+	 * @return array<int, array{id:int, name:string}> Students; an ID with no user drops out.
+	 */
+	private function students_by_id( int $course_id, array $student_ids ): array {
 
 		// Debug logging — data minimisation: log only the count, not the user-ID list.
 		Logger::log_debug(

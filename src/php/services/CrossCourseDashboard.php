@@ -159,7 +159,7 @@ final class CrossCourseDashboard {
 	 */
 	public function render_page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		self::prime_option_caches();
@@ -171,7 +171,16 @@ final class CrossCourseDashboard {
 
 		echo '<div class="wrap dcc-settings-page">';
 		echo '<a class="dcc-skip-link dcc-sr-only-focusable" href="#dcc-main-content">' . esc_html__( 'Skip to main content', 'dantian-course-cadence' ) . '</a>';
-		AdminPageHelpers::render_breadcrumb( __( 'Overview', 'dantian-course-cadence' ) );
+		// UX-12: the breadcrumb ends on the tab being read; the first tab is the Overview itself.
+		$tab_names = [
+			'week' => __( 'Next dispatch', 'dantian-course-cadence' ),
+			'log'  => __( 'Activity log', 'dantian-course-cadence' ),
+		];
+		if ( isset( $tab_names[ $current_tab ] ) ) {
+			AdminPageHelpers::render_breadcrumb( $tab_names[ $current_tab ], '', '', $base_url, __( 'Overview', 'dantian-course-cadence' ) );
+		} else {
+			AdminPageHelpers::render_breadcrumb( __( 'Overview', 'dantian-course-cadence' ) );
+		}
 		printf( '<h1 class="wp-heading-inline">%s</h1>', esc_html__( 'Overview', 'dantian-course-cadence' ) );
 
 		/*
@@ -246,14 +255,14 @@ final class CrossCourseDashboard {
 			esc_url( add_query_arg( 'tab', 'week', $base_url ) ),
 			'week' === $current_tab ? ' dcc-settings-tab--active' : '',
 			'week' === $current_tab ? ' aria-current="page"' : '',
-			esc_html__( 'Next dispatch', 'dantian-course-cadence' )
+			esc_html( $tab_names['week'] )
 		);
 		printf(
 			'<a href="%s" class="dcc-settings-tab%s"%s>%s</a>',
 			esc_url( add_query_arg( 'tab', 'log', $base_url ) ),
 			'log' === $current_tab ? ' dcc-settings-tab--active' : '',
 			'log' === $current_tab ? ' aria-current="page"' : '',
-			esc_html__( 'Activity log', 'dantian-course-cadence' )
+			esc_html( $tab_names['log'] )
 		);
 		echo '</nav>';
 
@@ -551,6 +560,14 @@ final class CrossCourseDashboard {
 		$pending_totals  = $pending_service->get_pending_totals();
 		PendingCatchupPanel::render( $pending_totals, $scope_ids, $read_only );
 
+		// D-35s: prompts moved into a week already sent, each with Send now / Dismiss.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SendNowPanel.php';
+		SendNowPanel::render( $scope_ids, $read_only );
+
+		// S2 (D-18, D-25): linked prompts whose session moved or is gone, each with Move / Keep / Unlink.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionFlagPanel.php';
+		SessionFlagPanel::render( $scope_ids, $read_only );
+
 		// Filter + KPI panel.
 		echo '<div class="dcc-settings-panel">';
 
@@ -804,14 +821,14 @@ final class CrossCourseDashboard {
 				'label' => __( 'Approved', 'dantian-course-cadence' ),
 				'class' => 'dcc-stat--success',
 				'count' => (int) ( $edit_stats['approved'] ?? 0 ),
-				'url'   => AuditLogPage::edit_suggestions_url( 'approve' ),
+				'url'   => AuditLogPage::edit_suggestions_url( 'approved' ),
 				'hint'  => __( 'see approvals in the Activity log', 'dantian-course-cadence' ),
 			),
 			array(
 				'label' => __( 'Rejected', 'dantian-course-cadence' ),
 				'class' => 'dcc-stat--error',
 				'count' => (int) ( $edit_stats['rejected'] ?? 0 ),
-				'url'   => AuditLogPage::edit_suggestions_url( 'reject' ),
+				'url'   => AuditLogPage::edit_suggestions_url( 'rejected' ),
 				'hint'  => __( 'see rejections in the Activity log', 'dantian-course-cadence' ),
 			),
 		);

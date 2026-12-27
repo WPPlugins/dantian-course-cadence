@@ -10,9 +10,103 @@
  */
 
 const { createElement } = wp.element;
-const { __, sprintf } = wp.i18n;
+const { __, _n, sprintf } = wp.i18n;
 import { PromptCard } from './PromptCard.js';
 import { formatDate } from '../../utils/format.js';
+
+/**
+ * D-44: the week's dispatch, as one phrase. The date is the server's (the one the dispatch preview
+ * names, breaks included).
+ * The counts are of the week's emails, not of one prompt (C7).
+ * - Sent, date passed: "Was due Mon 3 Feb · 24 of 26 emailed for this week" ("Was due Mon 3 Feb · sent" with no recipients now).
+ * - Sent ahead of the date (Send now): "4 of 26 sent early · the rest go out Mon 3 Feb", or "All 26 sent early".
+ * - Sent, no date (no weekly dispatch sends it): "Sent · 24 of 26 emailed for this week".
+ *   With nobody who would receive it now among those sent it, just "Goes out Mon 3 Feb".
+ * - Not sent: "Goes out Mon 3 Feb", or "Was due Mon 3 Feb · not sent" once the date has passed.
+ * - Not sent and the timeline's email paused: "Email paused" (no week has a dispatch until it resumes).
+ * - '' with no date and no recipients (a Rolling timeline), or no date and nothing sent.
+ *
+ * @param {Object} prompt - The first prompt of the week, carrying `send_date`, `send_past`,
+ *                        `send_paused`, `sent`, `received` and `recipients`.
+ * @return {string} The phrase, or ''.
+ */
+const sendState = (prompt) => {
+	const date = prompt.send_date ? formatDate(prompt.send_date) : '';
+	// A paused fixed timeline, even one with nobody to send to yet: say so for a week nobody had.
+	if (prompt.send_paused && !prompt.sent) {
+		return __('Email paused', 'dantian-course-cadence');
+	}
+	// A Rolling week has no shared dispatch and no counts: nothing to say here.
+	if (!date && !(prompt.recipients > 0)) {
+		return '';
+	}
+	// The date is the scheduled one: a catch-up may have sent the week later (N-1).
+	if (prompt.sent && prompt.send_past && date) {
+		return prompt.recipients > 0
+			? sprintf(
+					/* translators: 1: dispatch date, 2: people sent the week, 3: the week's recipients */
+					__(
+						'Was due %1$s · %2$d of %3$d emailed for this week',
+						'dantian-course-cadence'
+					),
+					date,
+					prompt.received,
+					prompt.recipients
+				)
+			: sprintf(
+					/* translators: %s: dispatch date */
+					__('Was due %s · sent', 'dantian-course-cadence'),
+					date
+				);
+	}
+	if (prompt.sent && date && prompt.received > 0) {
+		// Sent ahead of its dispatch (Send now): the date is still to come.
+		if (prompt.received >= prompt.recipients) {
+			return sprintf(
+				/* translators: %d: people already sent the week */
+				_n(
+					'%d person sent early',
+					'All %d sent early',
+					prompt.received,
+					'dantian-course-cadence'
+				),
+				prompt.received
+			);
+		}
+		return sprintf(
+			/* translators: 1: dispatch date, 2: people already sent the week, 3: the week's recipients */
+			__(
+				'%2$d of %3$d sent early · the rest go out %1$s',
+				'dantian-course-cadence'
+			),
+			date,
+			prompt.received,
+			prompt.recipients
+		);
+	}
+	if (prompt.sent && !date) {
+		return sprintf(
+			/* translators: 1: people sent the week, 2: the week's recipients */
+			__('Sent · %1$d of %2$d emailed for this week', 'dantian-course-cadence'),
+			prompt.received,
+			prompt.recipients
+		);
+	}
+	if (!date) {
+		return '';
+	}
+	return prompt.send_past
+		? sprintf(
+				/* translators: %s: dispatch date */
+				__('Was due %s · not sent', 'dantian-course-cadence'),
+				date
+			)
+		: sprintf(
+				/* translators: %s: dispatch date */
+				__('Goes out %s', 'dantian-course-cadence'),
+				date
+			);
+};
 
 /**
  * Id of the one note that explains the week lock to an administrator.
@@ -252,11 +346,22 @@ export const PromptList = ({
 							group.week
 						)
 					),
+					// A week that goes out on its first day names that day once, in the phrase.
 					first.week_start &&
+						!(
+							sendState(first) &&
+							(first.send_date || '').slice(0, 10) === first.week_start
+						) &&
 						createElement(
 							'span',
 							{ className: 'dcc-prompt-week-group__date' },
 							formatDate(first.week_start)
+						),
+					sendState(first) &&
+						createElement(
+							'span',
+							{ className: 'dcc-prompt-week-group__send' },
+							sendState(first)
 						),
 					first.is_current_week &&
 						createElement(

@@ -138,15 +138,21 @@ export const Dialog = (props) => {
  * end of the row. On a narrow screen the footer stacks with the primary on top
  * (CSS `column-reverse`), so the tab order stays secondary first.
  *
+ * `status` is the outcome of the last save. It belongs here, not at the end of the form: the footer
+ * is pinned over the scrolling body, so a message above it can be out of sight (H5).
+ *
  * @param {Object}                 props             - Component props
+ * @param {Element|null}           [props.status]    - Visible outcome of the last save, above the buttons
  * @param {Element|Element[]|null} [props.secondary] - Secondary action(s), rendered first
  * @param {Element|null}           [props.primary]   - Primary or destructive action, rendered last
  * @return {Element} React element
  */
-export const DialogFooter = ({ secondary = null, primary = null }) =>
+export const DialogFooter = ({ status = null, secondary = null, primary = null }) =>
 	createElement(
 		'div',
 		{ className: 'dcc-modal-footer' },
+		status &&
+			createElement('div', { className: 'dcc-modal-footer__status' }, status),
 		...[].concat(secondary),
 		primary
 	);

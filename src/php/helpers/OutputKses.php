@@ -160,7 +160,8 @@ final class OutputKses {
 			'div'     => $class,
 			'p'       => $class,
 			'strong'  => $class,
-			'details' => $class,
+			// `open`: the print view shows the body changes without a click.
+			'details' => $class + [ 'open' => true ],
 			'summary' => $class,
 			'br'      => [],
 		];

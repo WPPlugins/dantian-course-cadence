@@ -8,7 +8,7 @@
 }
 
 .dcc-break-periods-heading {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	margin-block: 0 var(--dcc-spacing-xs);
 	color: var(--dcc-text-primary);
 }

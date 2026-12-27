@@ -22,7 +22,7 @@
 	border-block-end: 2px solid transparent;
 	cursor: pointer;
 	font-size: 0.875rem;
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	color: var(--dcc-text-secondary);
 	transition: var(--dcc-transition-interactive);
 	text-align: center;
@@ -95,7 +95,7 @@
 
 .dcc-version-history__summary {
 	cursor: pointer;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 .dcc-version-history__summary:focus-visible {
@@ -132,7 +132,7 @@
 }
 
 .dcc-version-history__subject {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	overflow-wrap: anywhere;
 }
 

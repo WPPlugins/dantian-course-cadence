@@ -147,7 +147,7 @@ export const TimelineItem = ({
 						'span',
 						null,
 						__(
-							"Rolling — starts at each student's enrolment",
+							"Starts at each student's enrolment",
 							'dantian-course-cadence'
 						)
 				  )
@@ -234,7 +234,8 @@ export const TimelineItem = ({
 					type: 'button',
 					className: 'dcc-button dcc-button--ghost',
 					onClick: () => onTogglePause(timeline),
-					disabled: isPausing,
+					// aria-disabled (not disabled) keeps focus on the button while it saves (M7).
+					'aria-disabled': isPausing ? 'true' : undefined,
 					'aria-label': paused
 						? sprintf(
 								/* translators: %s: which timeline ("Rolling", or "from <start> to <end>") */

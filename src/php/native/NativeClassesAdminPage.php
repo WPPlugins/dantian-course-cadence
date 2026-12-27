@@ -54,6 +54,13 @@ final class NativeClassesAdminPage {
 	private ?array $duplicate_warning = null;
 
 	/**
+	 * S-04: a refused save, kept for render_form() in the same request so nothing typed is lost.
+	 *
+	 * @var array{message:string,data:array<string,mixed>}|null
+	 */
+	private ?array $form_error = null;
+
+	/**
 	 * Check whether this page should be shown.
 	 *
 	 * Conditions (per plan § 4.3):
@@ -65,6 +72,31 @@ final class NativeClassesAdminPage {
 	}
 
 	/**
+	 * Query args WordPress removes from the address bar after the page loads.
+	 *
+	 * @param string[] $args Removable args.
+	 * @return string[]
+	 */
+	public static function removable_query_args( $args ): array {
+		return array_merge(
+			is_array( $args ) ? $args : [],
+			[
+				'dhcc_member_added',
+				'dhcc_member_existing',
+				'dhcc_member_removed',
+				'dhcc_member_error',
+				'dhcc_saved',
+				'dhcc_created_archived',
+				'dhcc_deleted',
+				'dhcc_status_changed',
+				'dhcc_class_id',
+				'dhcc_same_name',
+				'dhcc_class_error',
+			]
+		);
+	}
+
+	/**
 	 * Register admin menu hook when conditions are met.
 	 */
 	public function register(): void {
@@ -72,6 +104,9 @@ final class NativeClassesAdminPage {
 			return;
 		}
 		add_action( 'admin_menu', [ $this, 'add_submenu' ] );
+		// D3-03 (D-43): the "N members added" notice shows once; WordPress drops the arg from the
+		// address bar after load, so a reload does not show it again.
+		add_filter( 'removable_query_args', [ self::class, 'removable_query_args' ] );
 		add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_assets' ] );
 	}
 
@@ -172,7 +207,7 @@ final class NativeClassesAdminPage {
 	 */
 	public function render_page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$action   = isset( $_GET['dhcc_action'] ) ? sanitize_key( wp_unslash( $_GET['dhcc_action'] ) ) : 'list'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only route switch.
@@ -201,11 +236,11 @@ final class NativeClassesAdminPage {
 		}
 
 		if ( ! isset( $_POST['dhcc_classes_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to perform this action.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'You do not have permission to perform this action.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$post_action = isset( $_POST['dhcc_post_action'] ) ? sanitize_key( wp_unslash( $_POST['dhcc_post_action'] ) ) : '';
@@ -231,7 +266,7 @@ final class NativeClassesAdminPage {
 	private function handle_save_class(): void {
 		// Re-verify in-function (the dispatcher already checked; wp_verify_nonce is pure, so the repeat is free).
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ?? '' ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$class_id            = isset( $_POST['class_id'] ) ? absint( wp_unslash( $_POST['class_id'] ) ) : 0;
@@ -241,16 +276,24 @@ final class NativeClassesAdminPage {
 			'short_code' => isset( $_POST['short_code'] ) ? sanitize_text_field( wp_unslash( $_POST['short_code'] ) ) : '',
 			'year_label' => isset( $_POST['year_label'] ) ? sanitize_text_field( wp_unslash( $_POST['year_label'] ) ) : '',
 			'status'     => isset( $_POST['status'] ) ? NativeClassRepository::normalise_status( sanitize_key( wp_unslash( $_POST['status'] ) ) ) : NativeClassRepository::STATUS_ACTIVE,
-			'notes'      => isset( $_POST['notes'] ) ? wp_kses_post( wp_unslash( $_POST['notes'] ) ) : '',
+			'notes'      => isset( $_POST['notes'] ) && is_string( $_POST['notes'] ) ? wp_kses_post( wp_unslash( $_POST['notes'] ) ) : '',
 		];
 
-		// FR-2: on create (never on edit), warn — don't block — when an active
-		// class already exists with this exact label. Re-render the Add Class
-		// form (below, via render_form()) with the submission preserved instead
-		// of redirecting, so the admin can review and either change the label
-		// or tick the confirm checkbox to create the duplicate anyway.
-		if ( 0 === $class_id && ! $confirmed_duplicate && '' !== $data['label']
-			&& null !== NativeClassRepository::find_by_label( $data['label'] )
+		$existing = $class_id > 0 ? NativeClassRepository::find( $class_id ) : null;
+		if ( $class_id > 0 && null === $existing ) {
+			wp_safe_redirect( self::class_error_url( 'dhcc_class_not_found' ) );
+			exit;
+		}
+
+		// FR-2 / DS-03: warn — don't block — when this save would give two active
+		// classes one label: a new class, a rename, or an archived class made active.
+		// A class that already shares its label is not asked about again on every save.
+		// Re-render the form (below, via render_form()) with the submission preserved
+		// instead of redirecting, so the admin can review and either change the label
+		// or tick the confirm checkbox to go ahead.
+		$would_collide = null === $existing || NativeClassRepository::would_share_label( $existing, $data );
+		if ( $would_collide && ! $confirmed_duplicate && '' !== $data['label']
+			&& null !== NativeClassRepository::find_by_label( $data['label'], $class_id )
 		) {
 			$this->duplicate_warning = [
 				'label' => $data['label'],
@@ -267,13 +310,25 @@ final class NativeClassesAdminPage {
 		}
 
 		if ( is_wp_error( $result ) ) {
-			wp_safe_redirect( self::class_error_url( $result->get_error_code() ) );
-			exit;
+			$message = self::class_error_message( (string) $result->get_error_code() );
+			if ( 'dhcc_class_not_found' === $result->get_error_code() || '' === $message ) {
+				wp_safe_redirect( self::class_error_url( $result->get_error_code() ) );
+				exit;
+			}
+			$this->form_error = [
+				'message' => $message,
+				'data'    => $data,
+			];
+			return;
 		}
 
 		if ( $class_id > 0 ) {
 			// Edit — return to the class list so the admin can keep managing classes.
 			wp_safe_redirect( admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_saved=1' ) );
+		} elseif ( is_int( $result ) && $result > 0 && NativeClassRepository::STATUS_ARCHIVED === $data['status'] ) {
+			// S-07: the workspace lists active classes only, so sending the admin there would put
+			// them on a different class. The Archived view shows the one just created.
+			wp_safe_redirect( admin_url( 'admin.php?page=dantian-course-cadence-classes&status=archived&dhcc_created_archived=1' ) );
 		} elseif ( is_int( $result ) && $result > 0 ) {
 			// New class — redirect to the Timeline workspace so the admin's next step
 			// (create a timeline) is immediately in front of them. Must target the
@@ -313,7 +368,7 @@ final class NativeClassesAdminPage {
 	private function handle_delete_class(): void {
 		// Re-verify in-function (the dispatcher already checked; wp_verify_nonce is pure, so the repeat is free).
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ?? '' ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$class_id = isset( $_POST['class_id'] ) ? absint( wp_unslash( $_POST['class_id'] ) ) : 0;
@@ -355,14 +410,17 @@ final class NativeClassesAdminPage {
 	private function handle_set_class_status( string $status ): void {
 		// Re-verify in-function (the dispatcher already checked; wp_verify_nonce is pure, so the repeat is free).
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ?? '' ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$class_id = isset( $_POST['class_id'] ) ? absint( wp_unslash( $_POST['class_id'] ) ) : 0;
 		$archive  = NativeClassRepository::STATUS_ARCHIVED === $status;
 		if ( $class_id && ( new NativeClassService() )->set_status( $class_id, $status ) ) {
-			// An archive carries the class id so the notice can name the class and offer Undo.
-			wp_safe_redirect( admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_status_changed=' . ( $archive ? 'archived&dhcc_class_id=' . $class_id : 'restored' ) ) );
+			// An archive carries the class id so the notice can name the class and offer Undo. A restore
+			// carries it only when another active class already has the name (DS-03).
+			$class = NativeClassRepository::find( $class_id );
+			$taken = ! $archive && null !== $class && null !== NativeClassRepository::find_by_label( (string) $class['label'], $class_id );
+			wp_safe_redirect( admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_status_changed=' . ( $archive ? 'archived&dhcc_class_id=' . $class_id : 'restored' . ( $taken ? '&dhcc_same_name=' . $class_id : '' ) ) ) );
 			exit;
 		}
 
@@ -380,11 +438,11 @@ final class NativeClassesAdminPage {
 	private function handle_add_member(): void {
 		// Re-verify in-function (the dispatcher already checked; wp_verify_nonce is pure, so the repeat is free).
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ?? '' ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$class_id = isset( $_POST['class_id'] ) ? absint( wp_unslash( $_POST['class_id'] ) ) : 0;
-		$role     = isset( $_POST['role'] ) && 'instructor' === sanitize_key( wp_unslash( $_POST['role'] ) ) ? 'instructor' : 'student';
+		$role     = isset( $_POST['role'] ) ? sanitize_key( wp_unslash( $_POST['role'] ) ) : 'student';
 
 		$ids = [];
 		if ( isset( $_POST['student_ids'] ) && is_array( $_POST['student_ids'] ) ) {
@@ -401,6 +459,11 @@ final class NativeClassesAdminPage {
 			exit;
 		}
 
+		if ( ! in_array( $role, [ 'student', 'instructor' ], true ) ) {
+			wp_safe_redirect( add_query_arg( 'dhcc_member_error', 'invalid_role', $base_url ) );
+			exit;
+		}
+
 		if ( empty( $ids ) ) {
 			wp_safe_redirect( add_query_arg( 'dhcc_member_error', 'invalid_id', $base_url ) );
 			exit;
@@ -410,8 +473,9 @@ final class NativeClassesAdminPage {
 		// per-student existence and site-membership checks read the cache.
 		cache_users( $ids );
 
-		$service = new NativeClassService();
-		$added   = 0;
+		$service  = new NativeClassService();
+		$added    = 0;
+		$existing = 0;
 		foreach ( $ids as $student_id ) {
 			$result = $service->add_member( $class_id, $student_id, $role );
 			if ( is_wp_error( $result ) && 'dhcc_class_not_found' === $result->get_error_code() ) {
@@ -421,18 +485,33 @@ final class NativeClassesAdminPage {
 			if ( is_wp_error( $result ) ) {
 				continue;
 			}
-			++$added;
+			// 0 is a success that changed nothing: the person already has this role here (S-01).
+			if ( 0 === $result ) {
+				++$existing;
+			} else {
+				++$added;
+			}
 		}
 
 		// Write the students' catch-up queue once for the whole add, now rather than at shutdown.
 		EnrollmentService::flush_enrolment_buffer();
 
-		if ( 0 === $added ) {
+		if ( 0 === $added && 0 === $existing ) {
 			wp_safe_redirect( add_query_arg( 'dhcc_member_error', 'user_not_found', $base_url ) );
 			exit;
 		}
 
-		wp_safe_redirect( add_query_arg( 'dhcc_member_added', (string) $added, $base_url ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array_filter(
+					[
+						'dhcc_member_added'    => $added,
+						'dhcc_member_existing' => $existing,
+					]
+				),
+				$base_url
+			)
+		);
 		exit;
 	}
 
@@ -442,17 +521,24 @@ final class NativeClassesAdminPage {
 	private function handle_remove_member(): void {
 		// Re-verify in-function (the dispatcher already checked; wp_verify_nonce is pure, so the repeat is free).
 		if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['dhcc_classes_nonce'] ?? '' ) ), 'dhcc_classes_action' ) ) {
-			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$class_id   = isset( $_POST['class_id'] ) ? absint( wp_unslash( $_POST['class_id'] ) ) : 0;
 		$student_id = isset( $_POST['student_id'] ) ? absint( wp_unslash( $_POST['student_id'] ) ) : 0;
-		$role_raw   = isset( $_POST['role'] ) ? sanitize_key( wp_unslash( $_POST['role'] ) ) : '';
-		$role       = in_array( $role_raw, [ 'student', 'instructor' ], true ) ? $role_raw : null;
-		if ( $class_id && $student_id ) {
-			( new NativeClassService() )->remove_member( $class_id, $student_id, $role );
+		$role       = isset( $_POST['role'] ) ? sanitize_key( wp_unslash( $_POST['role'] ) ) : null;
+		$url        = admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_action=members&class_id=' . $class_id );
+		if ( null !== $role && ! in_array( $role, [ 'student', 'instructor' ], true ) ) {
+			$url = add_query_arg( 'dhcc_member_error', 'invalid_role', $url );
+		} elseif ( $class_id && $student_id ) {
+			$removed = ( new NativeClassService() )->remove_member( $class_id, $student_id, $role );
+			if ( $removed ) {
+				$url = add_query_arg( 'dhcc_member_removed', '1', $url );
+			} else {
+				$url = add_query_arg( 'dhcc_member_error', 0 === $removed ? 'not_a_member' : 'remove_failed', $url );
+			}
 		}
-		wp_safe_redirect( admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_action=members&class_id=' . $class_id ) );
+		wp_safe_redirect( $url );
 		exit;
 	}
 
@@ -596,6 +682,35 @@ final class NativeClassesAdminPage {
 	}
 
 	/**
+	 * The name another active class shares with the class just restored, or '' (DS-03).
+	 *
+	 * @return string
+	 */
+	private function restored_label_taken(): string {
+		$class_id = isset( $_GET['dhcc_same_name'] ) ? absint( wp_unslash( $_GET['dhcc_same_name'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST.
+		$class    = NativeClassRepository::find( $class_id );
+		return null !== $class && null !== NativeClassRepository::find_by_label( (string) $class['label'], $class_id ) ? (string) $class['label'] : '';
+	}
+
+	/**
+	 * Render the page for a link to a class that no longer exists (S-14).
+	 *
+	 * The admin header is already out, so this is a notice with the way back, not wp_die().
+	 */
+	private function render_class_not_found(): void {
+		$back_url = admin_url( 'admin.php?page=dantian-course-cadence-classes' );
+		?>
+		<div class="wrap dcc-settings-page">
+			<a class="dcc-skip-link dcc-sr-only-focusable" href="#dcc-main-content"><?php esc_html_e( 'Skip to main content', 'dantian-course-cadence' ); ?></a>
+			<?php AdminPageHelpers::render_breadcrumb( __( 'Classes', 'dantian-course-cadence' ) ); ?>
+			<h1 id="dcc-main-content" tabindex="-1"><?php esc_html_e( 'Classes', 'dantian-course-cadence' ); ?></h1>
+			<div class="notice notice-error"><p><?php esc_html_e( 'Class not found. It may have been deleted.', 'dantian-course-cadence' ); ?></p></div>
+			<p><a href="<?php echo esc_url( $back_url ); ?>">&larr; <?php esc_html_e( 'Back to Classes', 'dantian-course-cadence' ); ?></a></p>
+		</div>
+		<?php
+	}
+
+	/**
 	 * Render the classes list table.
 	 */
 	private function render_list(): void {
@@ -640,6 +755,7 @@ final class NativeClassesAdminPage {
 
 		$add_url        = admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_action=add' );
 		$saved          = isset( $_GET['dhcc_saved'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
+		$created_arch   = isset( $_GET['dhcc_created_archived'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
 		$deleted        = isset( $_GET['dhcc_deleted'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
 		$status_changed = isset( $_GET['dhcc_status_changed'] ) ? sanitize_key( wp_unslash( $_GET['dhcc_status_changed'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
 		$class_error    = self::class_error_message( isset( $_GET['dhcc_class_error'] ) ? sanitize_key( wp_unslash( $_GET['dhcc_class_error'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only error code set by this plugin after POST; mapped to the plugin's own sentence, an unknown code renders nothing.
@@ -672,6 +788,9 @@ final class NativeClassesAdminPage {
 			<?php if ( $saved ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Class saved.', 'dantian-course-cadence' ); ?></p></div>
 			<?php endif; ?>
+			<?php if ( $created_arch ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Class created and archived. Restore it to set up its timeline.', 'dantian-course-cadence' ); ?></p></div>
+			<?php endif; ?>
 			<?php if ( $deleted ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Class deleted.', 'dantian-course-cadence' ); ?></p></div>
 			<?php endif; ?>
@@ -703,6 +822,20 @@ final class NativeClassesAdminPage {
 					<?php endif; ?>
 				<?php elseif ( 'restored' === $status_changed ) : ?>
 					<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Class restored.', 'dantian-course-cadence' ); ?></p></div>
+					<?php $taken_label = $this->restored_label_taken(); ?>
+					<?php if ( '' !== $taken_label ) : ?>
+						<div class="notice notice-warning is-dismissible"><p>
+						<?php
+						echo esc_html(
+							sprintf(
+								/* translators: %s: class label, quoted */
+								__( 'Another active class is also named %s. Rename one of them so you can tell them apart.', 'dantian-course-cadence' ),
+								self::quoted_class_label( $taken_label )
+							)
+						);
+						?>
+						</p></div>
+					<?php endif; ?>
 				<?php endif; ?>
 				<?php if ( $class_error ) : ?>
 				<div class="notice notice-error is-dismissible"><p><?php echo esc_html( $class_error ); ?></p></div>
@@ -710,7 +843,7 @@ final class NativeClassesAdminPage {
 			<div class="dcc-settings-panel">
 			<?php
 			require_once DHCC_PLUGIN_DIR . '/src/php/native/NativeClassesListTable.php';
-			$list_table = new NativeClassesListTable( $classes, $counts, $view, $add_url, $timeline_counts, $timeline_states );
+			$list_table = new NativeClassesListTable( $classes, $counts, $view, $add_url, $timeline_counts, $timeline_states, $view_counts['archived'] > 0 );
 			$list_table->prepare_items();
 			$list_table->display();
 			?>
@@ -727,12 +860,20 @@ final class NativeClassesAdminPage {
 	private function render_form( int $class_id ): void {
 		$class   = $class_id > 0 ? NativeClassRepository::find( $class_id ) : null;
 		$is_edit = null !== $class;
+		if ( $class_id > 0 && ! $is_edit ) {
+			$this->render_class_not_found();
+			return;
+		}
+		$is_archived = $is_edit && NativeClassRepository::STATUS_ARCHIVED === NativeClassRepository::normalise_status( (string) $class['status'] );
 
-		// FR-2: a create submission just matched an existing active class's label
-		// (see handle_save_class()) — re-show the submitted values with a warning
-		// instead of the blank Add Class form.
+		// FR-2: a submission just matched another active class's label (see
+		// handle_save_class()), or was refused — re-show the submitted values with
+		// the reason instead of the stored ones.
 		$duplicate_label = null;
-		if ( 0 === $class_id && null !== $this->duplicate_warning ) {
+		if ( null !== $this->form_error ) {
+			$class = $this->form_error['data'];
+		}
+		if ( null !== $this->duplicate_warning ) {
 			$class           = $this->duplicate_warning['data'];
 			$duplicate_label = $this->duplicate_warning['label'];
 		}
@@ -744,16 +885,25 @@ final class NativeClassesAdminPage {
 		?>
 		<div class="wrap dcc-settings-page">
 			<a class="dcc-skip-link dcc-sr-only-focusable" href="#dcc-main-content"><?php esc_html_e( 'Skip to main content', 'dantian-course-cadence' ); ?></a>
-			<?php AdminPageHelpers::render_breadcrumb( $title ); ?>
+			<?php AdminPageHelpers::render_breadcrumb( $title, '', '', $back_url, __( 'Classes', 'dantian-course-cadence' ) ); ?>
 			<h1 id="dcc-main-content" tabindex="-1"><?php echo esc_html( $title ); ?></h1>
-			<p><a href="<?php echo esc_url( $back_url ); ?>">&larr; <?php esc_html_e( 'Back to Classes', 'dantian-course-cadence' ); ?></a></p>
+			<p>
+				<a href="<?php echo esc_url( $back_url ); ?>">&larr; <?php esc_html_e( 'Back to Classes', 'dantian-course-cadence' ); ?></a>
+				<?php if ( $is_edit && ! $is_archived ) : // D3-03 (D-43): the way on to the class's setup; the workspace does not list an archived class. ?>
+					<span aria-hidden="true">|</span>
+					<a href="<?php echo esc_url( self::timeline_url( $class_id ) ); ?>"><?php esc_html_e( 'Timelines & Prompts for this class', 'dantian-course-cadence' ); ?> &rarr;</a>
+				<?php endif; ?>
+			</p>
+			<?php if ( null !== $this->form_error ) : ?>
+				<div class="notice notice-error"><p><?php echo esc_html( $this->form_error['message'] ); ?></p></div>
+			<?php endif; ?>
 			<?php if ( null !== $duplicate_label ) : ?>
 				<div class="notice notice-warning" id="dcc-duplicate-label-warning">
 					<p>
 					<?php
 					printf(
 						/* translators: %s: existing class label */
-						esc_html__( 'A class named "%s" already exists. Check the box below and submit again to create it anyway, or change the label.', 'dantian-course-cadence' ),
+						esc_html__( 'A class named "%s" already exists. Check the box below and submit again to use this name anyway, or change the label.', 'dantian-course-cadence' ),
 						esc_html( $duplicate_label )
 					);
 					?>
@@ -799,7 +949,7 @@ final class NativeClassesAdminPage {
 					<p>
 						<label>
 							<input type="checkbox" name="dhcc_confirm_duplicate" value="1"<?php echo $warning_ref; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- fixed literal attribute, built above. ?>>
-							<?php esc_html_e( 'Yes, create this class anyway.', 'dantian-course-cadence' ); ?>
+							<?php $is_edit ? esc_html_e( 'Yes, use this name anyway.', 'dantian-course-cadence' ) : esc_html_e( 'Yes, create this class anyway.', 'dantian-course-cadence' ); ?>
 						</label>
 					</p>
 				<?php endif; ?>
@@ -818,15 +968,22 @@ final class NativeClassesAdminPage {
 	private function render_members( int $class_id ): void {
 		$class = NativeClassRepository::find( $class_id );
 		if ( ! $class ) {
-			wp_die( esc_html__( 'Class not found.', 'dantian-course-cadence' ) );
+			$this->render_class_not_found();
+			return;
 		}
+		$is_archived = NativeClassRepository::STATUS_ARCHIVED === NativeClassRepository::normalise_status( (string) $class['status'] );
 
 		$students              = NativeClassRepository::get_member_ids( $class_id, 'student' );
 		$instructors           = NativeClassRepository::get_member_ids( $class_id, 'instructor' );
 		$back_url              = admin_url( 'admin.php?page=dantian-course-cadence-classes' );
 		$member_error          = isset( $_GET['dhcc_member_error'] ) ? sanitize_key( wp_unslash( $_GET['dhcc_member_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only error code set by this plugin after POST
 		$member_added          = isset( $_GET['dhcc_member_added'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
+		$member_existing       = isset( $_GET['dhcc_member_existing'] ) ? absint( wp_unslash( $_GET['dhcc_member_existing'] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only count set by this plugin after POST
+		$member_removed        = isset( $_GET['dhcc_member_removed'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only redirect parameter set by this plugin after POST
 		$member_error_messages = [
+			'not_a_member'   => __( 'That person is not in this class any more. Nothing was changed.', 'dantian-course-cadence' ),
+			'invalid_role'   => __( 'That role is not available. Nothing was changed.', 'dantian-course-cadence' ),
+			'remove_failed'  => __( 'Could not remove the member from the class.', 'dantian-course-cadence' ),
 			'invalid_id'     => __( 'Please enter a valid numeric user ID.', 'dantian-course-cadence' ),
 			'user_not_found' => __( 'No WordPress user found with that ID. Check the user ID in Users &rsaquo; All Users.', 'dantian-course-cadence' ),
 		];
@@ -836,6 +993,8 @@ final class NativeClassesAdminPage {
 		if ( ! empty( $all_member_ids ) ) {
 			cache_users( $all_member_ids );
 		}
+		$students    = self::by_display_name( $students );
+		$instructors = self::by_display_name( $instructors );
 
 		// One title for the breadcrumb's current item and the heading, so the two always name the same page.
 		$members_title = sprintf(
@@ -846,13 +1005,47 @@ final class NativeClassesAdminPage {
 		?>
 		<div class="wrap dcc-settings-page">
 			<a class="dcc-skip-link dcc-sr-only-focusable" href="#dcc-main-content"><?php esc_html_e( 'Skip to main content', 'dantian-course-cadence' ); ?></a>
-			<?php AdminPageHelpers::render_breadcrumb( $members_title ); ?>
+			<?php AdminPageHelpers::render_breadcrumb( $members_title, '', '', $back_url, __( 'Classes', 'dantian-course-cadence' ) ); ?>
 			<h1 id="dcc-main-content" tabindex="-1"><?php echo esc_html( $members_title ); ?></h1>
 			<p>
 				<a href="<?php echo esc_url( $back_url ); ?>">&larr; <?php esc_html_e( 'Back to Classes', 'dantian-course-cadence' ); ?></a>
-				<a href="<?php echo esc_url( self::timeline_url( $class_id ) ); ?>"><?php esc_html_e( 'Timelines & Prompts for this class', 'dantian-course-cadence' ); ?> &rarr;</a>
+				<?php if ( ! $is_archived ) : ?>
+					<span aria-hidden="true">|</span>
+					<a href="<?php echo esc_url( self::timeline_url( $class_id ) ); ?>"><?php esc_html_e( 'Timelines & Prompts for this class', 'dantian-course-cadence' ); ?> &rarr;</a>
+				<?php endif; ?>
 			</p>
 
+			<?php if ( $is_archived ) : ?>
+				<div class="notice notice-warning">
+					<form method="post">
+						<p>
+							<?php esc_html_e( 'This class is archived. Its members see no guidance and get no emails until you restore it.', 'dantian-course-cadence' ); ?>
+							<?php echo self::row_nonce_input(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped where built (esc_attr on the nonce). ?>
+							<input type="hidden" name="dhcc_post_action" value="restore_class">
+							<input type="hidden" name="class_id" value="<?php echo esc_attr( (string) $class_id ); ?>">
+							<button type="submit" class="button-link"><?php esc_html_e( 'Restore class', 'dantian-course-cadence' ); ?></button>
+						</p>
+					</form>
+				</div>
+			<?php endif; ?>
+			<?php if ( $member_removed ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Member removed.', 'dantian-course-cadence' ); ?></p></div>
+			<?php endif; ?>
+			<?php if ( $member_existing > 0 ) : ?>
+				<div class="notice notice-info is-dismissible">
+					<p>
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %d: number of people who already had the chosen role in the class */
+							_n( '%d person is already in this class with that role, so nothing changed for them.', '%d people are already in this class with that role, so nothing changed for them.', $member_existing, 'dantian-course-cadence' ),
+							$member_existing
+						)
+					);
+					?>
+					</p>
+				</div>
+			<?php endif; ?>
 			<?php if ( $member_added ) : ?>
 				<div class="notice notice-success is-dismissible">
 					<p>
@@ -893,6 +1086,7 @@ final class NativeClassesAdminPage {
 					data-i18n-noresults="<?php esc_attr_e( 'No matching people found. People need a WordPress user account before they can be added.', 'dantian-course-cadence' ); ?>"
 					data-i18n-adduser="<?php esc_attr_e( 'Add New User', 'dantian-course-cadence' ); ?>"
 					data-i18n-searcherror="<?php esc_attr_e( 'Search failed. Reload the page and try again.', 'dantian-course-cadence' ); ?>"
+					data-i18n-sessionexpired="<?php esc_attr_e( 'Your session has expired. Reload the page and try again.', 'dantian-course-cadence' ); ?>"
 					data-i18n-noselection="<?php esc_attr_e( 'Choose at least one person to add.', 'dantian-course-cadence' ); ?>"
 					data-add-user-url="<?php echo esc_url( admin_url( 'user-new.php' ) ); ?>"
 					hidden
@@ -940,6 +1134,23 @@ final class NativeClassesAdminPage {
 	}
 
 	/**
+	 * Members in name order, ignoring case and accents, so a person can be found in a long list.
+	 *
+	 * @param int[] $user_ids WP user IDs (already in the user cache).
+	 * @return int[] The same IDs, sorted by display name.
+	 */
+	private static function by_display_name( array $user_ids ): array {
+		$names = [];
+		foreach ( $user_ids as $user_id ) {
+			$user                    = get_userdata( absint( $user_id ) );
+			$names[ (int) $user_id ] = $user ? remove_accents( $user->display_name ) : '';
+		}
+		uasort( $names, 'strnatcasecmp' );
+
+		return array_keys( $names );
+	}
+
+	/**
 	 * Render a member table with a remove action for each user.
 	 *
 	 * @param string $heading  Section heading (e.g. "Students").
@@ -953,8 +1164,9 @@ final class NativeClassesAdminPage {
 		<?php if ( empty( $user_ids ) ) : ?>
 			<p class="description"><?php esc_html_e( 'No members in this group yet. Use the form above to add one.', 'dantian-course-cadence' ); ?></p>
 		<?php else : ?>
-			<table class="wp-list-table widefat striped">
-				<thead><tr><th scope="col"><?php esc_html_e( 'Name', 'dantian-course-cadence' ); ?></th><th scope="col"><?php esc_html_e( 'Email', 'dantian-course-cadence' ); ?></th><th scope="col"><span class="screen-reader-text"><?php esc_html_e( 'Actions', 'dantian-course-cadence' ); ?></span></th></tr></thead>
+			<?php // Not .wp-list-table: core's phone layout for it needs a primary column and a toggle, and parts the headings from their cells (S-08). ?>
+			<table class="widefat striped dcc-member-table">
+				<thead><tr><th scope="col"><?php esc_html_e( 'Name', 'dantian-course-cadence' ); ?></th><th scope="col"><?php esc_html_e( 'Email', 'dantian-course-cadence' ); ?></th><th scope="col"><?php esc_html_e( 'Actions', 'dantian-course-cadence' ); ?></th></tr></thead>
 				<tbody>
 					<?php foreach ( $user_ids as $uid ) : ?>
 						<?php $user = get_userdata( absint( $uid ) ); ?>
@@ -968,12 +1180,17 @@ endif;
 							__( '%s from this class', 'dantian-course-cadence' ),
 							$user->display_name
 						);
+						$remove_question = sprintf(
+							/* translators: %s: member's display name */
+							__( 'Remove %s from this class?', 'dantian-course-cadence' ),
+							$user->display_name
+						);
 						?>
 						<tr>
 							<td><?php echo esc_html( $user->display_name ); ?></td>
 							<td><?php echo esc_html( $user->user_email ); ?></td>
 							<td>
-								<form method="post" class="dcc-inline" data-dcc-confirm="<?php esc_attr_e( 'Remove this member from the class?', 'dantian-course-cadence' ); ?>">
+								<form method="post" class="dcc-inline" data-dcc-confirm="<?php echo esc_attr( $remove_question ); ?>" data-dcc-confirm-title="<?php esc_attr_e( 'Remove member', 'dantian-course-cadence' ); ?>" data-dcc-confirm-button="<?php esc_attr_e( 'Remove', 'dantian-course-cadence' ); ?>">
 									<?php echo self::row_nonce_input(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built and escaped in row_nonce_input(). ?>
 									<input type="hidden" name="dhcc_post_action" value="remove_member">
 									<input type="hidden" name="class_id" value="<?php echo esc_attr( (string) $class_id ); ?>">

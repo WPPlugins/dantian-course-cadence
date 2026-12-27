@@ -37,6 +37,18 @@ abstract class BaseShortcodeRenderer {
 	}
 
 	/**
+	 * Ensure the frontend stylesheet, and nothing else, is enqueued.
+	 *
+	 * For a block that is plain server-rendered markup (no script, no config island), so a page
+	 * carrying only it loads no JavaScript.
+	 */
+	protected function ensure_frontend_style(): void {
+		if ( ! wp_style_is( ShortcodeService::FRONTEND_STYLE, 'enqueued' ) ) {
+			wp_enqueue_style( ShortcodeService::FRONTEND_STYLE );
+		}
+	}
+
+	/**
 	 * Ensure the email-preferences frontend assets are enqueued.
 	 *
 	 * PERF-2026-04: loads only the email-prefs script instead of the full

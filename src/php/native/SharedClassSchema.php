@@ -43,8 +43,9 @@ final class SharedClassSchema {
 
 	/**
 	 * Current schema version bundled with this Course Cadence release.
-	 * Must match DTHUB_Classes::SCHEMA_VERSION in Training Hub exactly
-	 * (Training Hub class-classes.php → '1.0.0').
+	 * May be lower than DTHUB_Classes::SCHEMA_VERSION in Training Hub (1.1.0 there
+	 * converts stored times to UTC and changes no column): maybe_install() leaves a
+	 * higher installed version alone.
 	 * NOTE: this is the shared-table schema version, NOT the plugin version —
 	 * bump it only on an actual dthub_classes schema change, coordinated with
 	 * Training Hub. Do not let the plugin version-bump script touch this

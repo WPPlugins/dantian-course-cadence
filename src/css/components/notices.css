@@ -8,10 +8,12 @@
 
 /* Base Notice */
 .dcc-notice {
+	box-sizing: border-box; /* the padding and bar stay inside a max-width the theme gives its content column */
 	padding: var(--dcc-spacing-md) var(--dcc-spacing-lg);
 	border-radius: var(--dcc-radius-md);
 	margin: var(--dcc-spacing-md) 0;
 	border-inline-start: 4px solid;
+	overflow-wrap: anywhere; /* a notice can name a class, and a class name can be one long word */
 }
 
 /* Notice Content */

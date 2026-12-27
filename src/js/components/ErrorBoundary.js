@@ -178,7 +178,7 @@ export class ErrorBoundary extends Component {
 							{
 								className: 'dcc-error-boundary__summary',
 							},
-							__('Error Details', 'dantian-course-cadence')
+							__('Technical details', 'dantian-course-cadence')
 						),
 						createElement(
 							'pre',

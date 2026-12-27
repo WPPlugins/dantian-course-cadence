@@ -71,7 +71,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div id="dcc-single-test-message" class="dcc-test-message"></div>
 		</div>
 
-		<hr style="margin: 30px 0;">
+		<hr class="dcc-test-email-divider">
 
 		<h3><?php esc_html_e( 'Test Combined Email', 'dantian-course-cadence' ); ?></h3>
 		<p><?php esc_html_e( 'Send a test email showing prompts from every enrolment a student has, combined into one email (as students would receive it).', 'dantian-course-cadence' ); ?></p>
@@ -80,7 +80,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="dcc-form-row">
 				<label for="dcc-test-all-student"><?php esc_html_e( 'Select Student:', 'dantian-course-cadence' ); ?></label>
 				<select id="dcc-test-all-student">
-					<option value=""><?php esc_html_e( 'Select a student…', 'dantian-course-cadence' ); ?></option>
+					<option value=""><?php esc_html_e( 'Select a student', 'dantian-course-cadence' ); ?></option>
 				</select>
 				<span class="spinner" id="dcc-students-spinner" style="float:none;margin:0 10px;display:none;"></span>
 			</div>
@@ -90,7 +90,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<input type="date" id="dcc-test-all-date" value="<?php echo esc_attr( $dhcc_current_date ); ?>">
 			</div>
 
-		<button type="button" id="dcc-send-all-test" class="button button-secondary" disabled aria-describedby="dcc-all-test-message" data-label="<?php esc_attr_e( 'Send Combined Test Email', 'dantian-course-cadence' ); ?>">
+		<button type="button" id="dcc-send-all-test" class="button button-primary" disabled aria-describedby="dcc-all-test-message" data-label="<?php esc_attr_e( 'Send Combined Test Email', 'dantian-course-cadence' ); ?>">
 				<?php esc_html_e( 'Send Combined Test Email', 'dantian-course-cadence' ); ?>
 			</button>
 			<div id="dcc-all-test-message" class="dcc-test-message"></div>

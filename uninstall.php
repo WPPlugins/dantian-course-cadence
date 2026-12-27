@@ -75,6 +75,8 @@ require_once __DIR__ . '/src/php/native/SharedClassSchema.php';
 		// 2026-08-12; PHP-B4, mirrors the ADV-2 fix already applied to
 		// Deactivation.php).
 		wp_unschedule_hook( 'dantian_course_cadence_weekly_guidance_dispatch' );
+		// The daily session-plan pass (CronScheduler::SESSION_PLAN_HOOK).
+		wp_unschedule_hook( 'dantian_course_cadence_session_plan_daily' );
 		wp_unschedule_hook( 'dantian_course_cadence_retry_failed_emails' );
 		wp_unschedule_hook( 'dantian_course_cadence_privacy_cleanup' );
 		wp_unschedule_hook( 'dantian_course_cadence_dispatch_preview' );
@@ -197,6 +199,12 @@ require_once __DIR__ . '/src/php/native/SharedClassSchema.php';
 		foreach ( \DantianCourseCadence\StoredNames::USER_META as $meta_key ) {
 			delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . $meta_key, '', true );
 			delete_metadata( 'user', 0, $meta_key, '', true );
+		}
+
+		// Post meta the plugin keeps on LMS posts (a lesson's Cadence-entered length). The
+		// lessons belong to the LMS and stay; only the plugin's key goes, for every post at once.
+		foreach ( \DantianCourseCadence\StoredNames::POST_META as $meta_key ) {
+			delete_post_meta_by_key( $meta_key );
 		}
 	};
 

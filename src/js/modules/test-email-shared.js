@@ -150,7 +150,7 @@ export const runSend = async ({ button, notice, idleLabel, isReady, send }) => {
 		showNotice(
 			notice,
 			'error',
-			error.message || __('Error sending email', 'dantian-course-cadence')
+			error.message || __('The test email could not be sent. Please try again.', 'dantian-course-cadence')
 		);
 	} finally {
 		setBusy(button, false);

@@ -64,6 +64,14 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 	private WeekLabel $week_label;
 
 	/**
+	 * The heading level of this render's title, which its course cards share; sections and prompt
+	 * subjects descend from it. Reset by render() on every call: the renderer is shared.
+	 *
+	 * @var int
+	 */
+	private int $base_level = HeadingLevel::DEFAULT_LEVEL;
+
+	/**
 	 * The week a student's deep link named that their course has not reached, recorded by
 	 * resolve_view_date() when it clamps the anchor date to today (R2-10).
 	 *
@@ -106,9 +114,13 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 			'show_history'       => false,
 			'show_trainer_notes' => false,
 			'week'               => 0, // Allow viewing specific week via URL parameter.
-			'heading'            => 'true', // Set heading="false" to suppress the shortcode's own title (e.g. when the page already has one).
+			'heading'            => 'true', // h2 (default) to h6 places the title in the page outline; "none" (or "false") suppresses it when the page already has one.
 		];
 		$atts  = shortcode_atts( $pairs, $atts, 'dhcc_student' );
+
+		// The title's level; the cards, sections and prompt subjects below it descend from it.
+		// With no title of its own the cards keep the level the title would have had.
+		$this->base_level = HeadingLevel::parse( $atts['heading'] ) ?? HeadingLevel::DEFAULT_LEVEL;
 
 		// Check for week parameter in URL.
 		$requested_week = isset( $_GET['dhcc_week'] ) ? absint( wp_unslash( $_GET['dhcc_week'] ) ) : ( (int) $atts['week'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Frontend URL navigation parameter; nonces are not appropriate for public read-only week navigation.
@@ -218,7 +230,7 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 		}
 
 		// R-3: clamp the displayed week to the last scheduled week so the heading, week-nav,
-		// and progress bar agree. calculate_week_number() has no upper bound, so on the final
+		// and progress bar agree. calculate_week_number() has no upper bound, so after the last
 		// day of a fixed N-week timeline it returns N+1 while the bar clamps to "N of N". A
 		// rolling timeline is open-ended (get_total_weeks() = 0) → no cap.
 		$total_weeks = TimelineService::get_total_weeks( $timeline );
@@ -262,8 +274,8 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 				esc_html( WeekLabel::position( $timeline, $current_week ) )
 			);
 		$course_heading = sprintf(
-			'<div class="dcc-course-card__header"><h2 class="dcc-course-card__title">%s</h2>%s</div>',
-			esc_html( $course_title ),
+			'<div class="dcc-course-card__header">%s%s</div>',
+			HeadingLevel::wrap( $this->base_level, esc_html( $course_title ), 'dcc-course-card__title' ),
 			'' !== $week_indicator ? sprintf( '<span class="dcc-course-card__week">%s</span>', $week_indicator ) : ''
 		);
 		$sections[]     = $course_heading;
@@ -325,8 +337,7 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 				$display_week
 			),
 			$current_prompts,
-			$context,
-			$course_title
+			$context
 		);
 
 		if ( filter_var( $atts['show_history'], FILTER_VALIDATE_BOOLEAN ) ) {
@@ -404,18 +415,19 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 	 * @param string $heading Heading.
 	 * @param array  $prompts Prompts.
 	 * @param array  $context Context.
-	 * @param string $course_name Course name.
 	 */
-	private function render_section( string $heading, array $prompts, array $context, string $course_name = '' ): string {
-		// The section heading above is an h3, so each prompt subject is an h4.
-		$items = $this->prompt_renderer->render( $prompts, $context, $course_name, false, '', 4 );
+	private function render_section( string $heading, array $prompts, array $context ): string {
+		// The section heading sits one level below the course title, and each prompt subject one
+		// below the section heading, so the outline never skips a level.
+		$section_level = HeadingLevel::below( $this->base_level );
+		$items         = $this->prompt_renderer->render( $prompts, $context, false, '', HeadingLevel::below( $section_level ) );
 
 		return sprintf(
 			'<section class="dcc-guidance-section">
-                <h3>%s</h3>
+                %s
                 %s
             </section>',
-			esc_html( $heading ),
+			HeadingLevel::wrap( $section_level, esc_html( $heading ) ),
 			$items
 		);
 	}
@@ -640,11 +652,9 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 			// UXR2-012: a trainer who opened the student page gets a role-aware pointer, not a
 			// dead-end "not enrolled" (a student gets that notice, with a next step: F-02).
 			$labels = CourseHelper::labels();
-			// The cheap account test first; then the per-course rule the trainer page uses, so a
-			// Subscriber who authors a course (no instructor role) is still told they are a trainer.
-			$is_trainer = ( $provider && $provider->is_user_instructor_account( $user_id ) ) || array() !== CourseHelper::instructor_courses_for( $user_id );
-			$key        = $is_trainer ? 'trainer_on_student_page' : 'not_enrolled_any';
-			$notice     = $labels[ $key ] ?? $labels['not_enrolled_any'];
+			// A Subscriber who authors a course (no instructor role) is still told they are a trainer.
+			$key    = CourseHelper::is_trainer( $user_id ) ? 'trainer_on_student_page' : 'not_enrolled_any';
+			$notice = $labels[ $key ] ?? $labels['not_enrolled_any'];
 			// R-23b: when the trainer editor page is configured, or a published page hosts it (M-1),
 			// the pointer links to it (the mirror of the trainer page's student-page pointer).
 			// Neither: the plain sentence.
@@ -848,9 +858,9 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 		// Suppress the shortcode's own title when heading="false" (the host page title already names the
 		// view). M-5: the theme supplies the page's <h1>, so the title is an <h2> like every sibling
 		// shortcode (course cards stay h2 beside it, sections h3, prompts h4).
-		$show_heading = filter_var( $atts['heading'] ?? 'true', FILTER_VALIDATE_BOOLEAN );
-		$heading_html = $show_heading
-			? sprintf( '<h2 class="dcc-guidance-title">%s</h2>', esc_html__( 'Your Learning Guidance', 'dantian-course-cadence' ) )
+		$title_level  = HeadingLevel::parse( $atts['heading'] ?? 'true' );
+		$heading_html = null !== $title_level
+			? HeadingLevel::wrap( $title_level, esc_html__( 'Your Learning Guidance', 'dantian-course-cadence' ), 'dcc-guidance-title' )
 			: '';
 		$output       = '<div class="dcc-all-courses-guidance">';
 		$output      .= sprintf(
@@ -879,6 +889,9 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 			}
 			$output .= $this->deferred_week_notice( $deferred_title, $deferred['week'], $deferred['opens'], $today );
 		}
+
+		// Subjects with nothing scheduled for the viewed week, named in one line after the cards.
+		$quiet_titles = [];
 
 		// Render each course as a distinct card, at ITS OWN week for the viewed date.
 		foreach ( $course_data as $data ) {
@@ -960,14 +973,11 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 						'info'
 					);
 				} else {
-					$week_content = $this->render_notice(
-						sprintf(
-							/* translators: %d: week number */
-							__( 'No guidance is scheduled for Week %d of this subject yet.', 'dantian-course-cadence' ),
-							$week
-						),
-						'info'
-					);
+					// Nothing scheduled and no break to explain: the subject gets no card of its
+					// own. Five cards that each say "no guidance" bury the one that has some, so
+					// the subjects are named together once, after the cards (D-72).
+					$quiet_titles[] = esc_html( (string) $course['title'] );
+					continue;
 				}
 
 				// Per-card week. A fixed-period timeline states "Week N of M" in the header (TL-1:
@@ -1001,16 +1011,17 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 					: '';
 
 				$output     .= sprintf(
-					'<div class="dcc-course-card" data-course-id="%d">
+					'<div class="dcc-course-card" id="dcc-course-%d" data-course-id="%d">
                         <div class="dcc-course-card__header">
-                            <h2 class="dcc-course-card__title">%s</h2>
+                            %s
                             %s
                         </div>
                         %s
                         %s
                     </div>',
 					$course['id'],
-					esc_html( $course['title'] ),
+					$course['id'],
+					HeadingLevel::wrap( $this->base_level, esc_html( $course['title'] ), 'dcc-course-card__title' ),
 					$week_meta,
 					$progress_bar,
 					$week_content
@@ -1021,20 +1032,29 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 			}
 		}
 
+		if ( [] !== $quiet_titles ) {
+			$output .= $this->render_notice(
+				wp_sprintf(
+					/* translators: %l: the names of the subjects with nothing scheduled, as a list */
+					__( 'No guidance is scheduled for: %l.', 'dantian-course-cadence' ),
+					$quiet_titles
+				),
+				'info'
+			);
+			$has_content = true;
+		}
+
 		// R2-6: list courses whose timeline hasn't started yet, with the date.
 		foreach ( $upcoming_courses as $upcoming ) {
 			$output     .= $this->render_upcoming_course_card( $upcoming['course'], $upcoming['timeline'] );
 			$has_content = true;
 		}
 
-		// TL-1: closed-out series — state WHEN they finished rather than reporting an
-		// ever-growing week number with "no guidance scheduled".
-		foreach ( $finished_courses as $finished ) {
-			$output     .= $this->render_finished_course_card(
-				$finished['course'],
-				$finished['timeline'],
-				$finished['total_weeks']
-			);
+		// TL-1: closed-out series state WHEN they finished rather than reporting an ever-growing
+		// week number. D-73: they share one group after the cards, one line each, so a student
+		// at the end of a study period does not scroll past a stack of "Finished" cards.
+		if ( [] !== $finished_courses ) {
+			$output     .= $this->render_finished_group( $finished_courses );
 			$has_content = true;
 		}
 
@@ -1267,46 +1287,65 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 	}
 
 	/**
-	 * Render a card for a course whose timeline has finished (TL-1).
+	 * Render the one group that lists every finished subject (TL-1, D-73).
 	 *
-	 * Says WHEN the series closed out and how long it ran. Previously a finished
-	 * subject kept counting past its own end date and rendered "No guidance is
-	 * scheduled for Week N of this subject yet", which reads as content the student
-	 * is missing rather than a course they have completed.
+	 * Each line says WHEN the series closed out and how long it ran (a finished subject once kept
+	 * counting past its end date and read as missing content). The subject's name links to its
+	 * final week through the `dhcc_course_id` + `dhcc_week` deep link the search results and
+	 * emails use (D0028), so reviewing a closed subject is one click, not a walk back through
+	 * every subject's weeks with Previous Week. Each line keeps the `dcc-course-N` anchor every
+	 * weekly-page subject carries.
 	 *
-	 * @param array $course      Course row ('id', 'title').
-	 * @param array $timeline    Timeline row.
-	 * @param int   $total_weeks Total scheduled weeks (0 when indeterminate).
-	 * @return string Card HTML.
+	 * @param array<int, array{course: array, timeline: array, total_weeks: int}> $finished Finished subjects.
+	 * @return string Group HTML.
 	 */
-	private function render_finished_course_card( array $course, array $timeline, int $total_weeks ): string {
-		$finished_on = date_i18n( get_option( 'date_format' ), strtotime( (string) $timeline['end_date'] ) );
+	private function render_finished_group( array $finished ): string {
+		$base_url = remove_query_arg( [ 'dhcc_q', 'dhcc_from', 'dhcc_week', 'dhcc_course_id' ] );
+		$items    = '';
 
-		$message = $total_weeks > 0
-			? sprintf(
-				/* translators: 1: localized end date, 2: total number of weeks the course ran */
-				__( 'This subject finished on %1$s after %2$d weeks. Use Previous Week to revisit its guidance.', 'dantian-course-cadence' ),
-				$finished_on,
-				$total_weeks
-			)
-			: sprintf(
-				/* translators: %s: localized end date */
-				__( 'This subject finished on %s. Use Previous Week to revisit its guidance.', 'dantian-course-cadence' ),
-				$finished_on
+		foreach ( $finished as $row ) {
+			$course_id   = (int) $row['course']['id'];
+			$end_ymd     = substr( (string) $row['timeline']['end_date'], 0, 10 );
+			$finished_on = date_i18n( get_option( 'date_format' ), strtotime( $end_ymd ) );
+			$total_weeks = (int) $row['total_weeks'];
+
+			// The final week by number when the length is known; otherwise the end date itself,
+			// which is the last day the subject was running.
+			$args = $total_weeks > 0
+				? [
+					'dhcc_course_id' => $course_id,
+					'dhcc_week'      => $total_weeks,
+				]
+				: [ 'dhcc_from' => $end_ymd ];
+			$url  = add_query_arg( $args, $base_url ) . '#dcc-course-' . $course_id;
+
+			$detail = $total_weeks > 0
+				? sprintf(
+					/* translators: 1: localized end date, 2: total number of weeks the course ran */
+					__( 'finished on %1$s after %2$d weeks', 'dantian-course-cadence' ),
+					$finished_on,
+					$total_weeks
+				)
+				: sprintf(
+					/* translators: %s: localized end date */
+					__( 'finished on %s', 'dantian-course-cadence' ),
+					$finished_on
+				);
+
+			$items .= sprintf(
+				'<li class="dcc-finished-subjects__item" id="dcc-course-%1$d" data-course-id="%1$d"><a href="%2$s" class="dcc-finished-subjects__link">%3$s</a> <span class="dcc-finished-subjects__detail">%4$s</span></li>',
+				$course_id,
+				esc_url( $url ),
+				esc_html( (string) $row['course']['title'] ),
+				esc_html( $detail )
 			);
+		}
 
 		return sprintf(
-			'<div class="dcc-course-card dcc-course-card--finished" data-course-id="%d">
-                <div class="dcc-course-card__header">
-                    <h2 class="dcc-course-card__title">%s</h2>
-                    <span class="dcc-course-card__week-indicator">%s</span>
-                </div>
-                %s
-            </div>',
-			(int) $course['id'],
-			esc_html( (string) $course['title'] ),
-			esc_html__( 'Finished', 'dantian-course-cadence' ),
-			$this->render_notice( $message, 'success' )
+			'<div class="dcc-finished-subjects">%s<p class="dcc-finished-subjects__hint">%s</p><ul class="dcc-finished-subjects__list">%s</ul></div>',
+			HeadingLevel::wrap( $this->base_level, esc_html__( 'Finished subjects', 'dantian-course-cadence' ), 'dcc-finished-subjects__title' ),
+			esc_html__( 'Open a subject to review its final week. Previous Week steps back from there.', 'dantian-course-cadence' ),
+			$items
 		);
 	}
 
@@ -1319,14 +1358,15 @@ final class StudentShortcodeRenderer extends BaseShortcodeRenderer {
 	 */
 	private function render_upcoming_course_card( array $course, array $timeline ): string {
 		return sprintf(
-			'<div class="dcc-course-card dcc-course-card--upcoming" data-course-id="%d">
+			'<div class="dcc-course-card dcc-course-card--upcoming" id="dcc-course-%d" data-course-id="%d">
                 <div class="dcc-course-card__header">
-                    <h2 class="dcc-course-card__title">%s</h2>
+                    %s
                 </div>
                 %s
             </div>',
 			(int) $course['id'],
-			esc_html( (string) $course['title'] ),
+			(int) $course['id'],
+			HeadingLevel::wrap( $this->base_level, esc_html( (string) $course['title'] ), 'dcc-course-card__title' ),
 			$this->render_notice(
 				sprintf(
 					CourseHelper::labels()['guidance_begins'],

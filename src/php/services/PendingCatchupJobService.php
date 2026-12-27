@@ -138,10 +138,12 @@ final class PendingCatchupJobService {
 	 *
 	 * @param int                       $course_id Course ID.
 	 * @param array<int,array<int,int>> $selection user_id => approved weeks, in send order.
+	 * @param int                       $prompt_id Send only this prompt of those weeks (Send now); 0 sends every
+	 *                                             prompt of those weeks the student lacks.
 	 * @return array{job:array<string,mixed>,existing:bool}|null The job and whether it already
 	 *         existed, or null when another request is creating this course's job right now.
 	 */
-	public function queue( int $course_id, array $selection ): ?array {
+	public function queue( int $course_id, array $selection, int $prompt_id = 0 ): ?array {
 		$lock  = self::LOCK_OPTION_PREFIX . 'course_' . $course_id;
 		$token = OptionLock::acquire( $lock, self::CREATE_LOCK_STALE_SECONDS );
 		if ( null === $token ) {
@@ -165,6 +167,7 @@ final class PendingCatchupJobService {
 			$job = [
 				'id'               => wp_generate_uuid4(),
 				'course_id'        => $course_id,
+				'prompt_id'        => $prompt_id,
 				'created_by'       => get_current_user_id(),
 				'created_at'       => $now,
 				'updated_at'       => $now,
@@ -413,7 +416,8 @@ final class PendingCatchupJobService {
 					++$job['students_skipped'];
 				}
 				$this->save( $job );
-			}
+			},
+			(int) ( $job['prompt_id'] ?? 0 )
 		);
 
 		if ( (int) $job['processed'] < (int) $job['total'] && ! empty( $chunk ) ) {

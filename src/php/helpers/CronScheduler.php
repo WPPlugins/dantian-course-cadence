@@ -26,6 +26,11 @@ final class CronScheduler {
 	const HOOK = 'dantian_course_cadence_weekly_guidance_dispatch';
 
 	/**
+	 * The WP-Cron hook name for the daily session-plan pass (D-12, EmailService::dispatch_session_plans()).
+	 */
+	public const SESSION_PLAN_HOOK = 'dantian_course_cadence_session_plan_daily';
+
+	/**
 	 * Option: Unix timestamp (as time()) the moment the current dispatch schedule
 	 * (the day/time pair the weekly event currently runs on) came into force.
 	 * The watchdog does not judge `incomplete` for occurrences before it — a
@@ -261,6 +266,41 @@ final class CronScheduler {
 	}
 
 	/**
+	 * Keep the daily session-plan pass (D-12) scheduled exactly while it has work: Training Hub
+	 * publishes the allocation and the mode is not `all_weeks`, or a prompt is linked to a session
+	 * (the pass runs the drift check, D-02′). Otherwise the event is removed,
+	 * so a site without Training Hub carries no extra cron event.
+	 *
+	 * The init self-heal calls it without `$probe_links`, so it reads only options: whether a prompt
+	 * is linked is a table read, so there it neither adds nor removes the event on that account and
+	 * leaves it as it is. The places that change the answer (link, unlink, delete) and the cron
+	 * passes themselves call it with `$probe_links`; the weekly dispatch's call re-creates a daily
+	 * event a truncated cron array lost.
+	 *
+	 * @param bool $probe_links Also read whether any prompt is linked to a session.
+	 */
+	public static function sync_session_plan_pass( bool $probe_links = false ): void {
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionDriftService.php';
+		require_once DHCC_PLUGIN_DIR . '/src/php/repositories/PromptRepository.php';
+		$scheduled = false !== wp_next_scheduled( self::SESSION_PLAN_HOOK );
+		$wanted    = SessionAllocation::is_available() && SessionAllocation::MODE_ALL_WEEKS !== SessionAllocation::mode();
+		if ( ! $wanted && SessionDriftService::is_available() ) {
+			// D-02′: it also runs the session drift check, so it stays scheduled while any prompt
+			// is linked, whatever the routing mode.
+			if ( ! $probe_links ) {
+				return;
+			}
+			$wanted = ( new PromptRepository() )->has_linked_prompts();
+		}
+		if ( $wanted && ! $scheduled ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::SESSION_PLAN_HOOK );
+		} elseif ( ! $wanted && $scheduled ) {
+			wp_unschedule_hook( self::SESSION_PLAN_HOOK );
+		}
+	}
+
+	/**
 	 * Unschedule every instance of the weekly dispatch event.
 	 *
 	 * Called on plugin deactivation and by reschedule(). It removes all instances, not only the
@@ -290,8 +330,11 @@ final class CronScheduler {
 	 *                          the saved `dhcc_email_day` option.
 	 * @param string|null $time Optional override for the dispatch time; defaults to the
 	 *                          saved `dhcc_email_time` option.
+	 * @param bool        $new_schedule False for the re-anchor after a weekly run: the day and time have not
+	 *                          changed, so OPTION_SCHEDULE_ANCHORED_AT stays. Moving it past
+	 *                          the slot that just ran would hide that slot from the watchdog (M1).
 	 */
-	public static function reschedule( ?string $day = null, ?string $time = null ): void {
+	public static function reschedule( ?string $day = null, ?string $time = null, bool $new_schedule = true ): void {
 		self::$reanchor_deferred = false;
 		self::unschedule();
 		if ( self::deactivating() ) {
@@ -300,7 +343,9 @@ final class CronScheduler {
 		}
 		$timestamp = self::get_next_timestamp( $day, $time );
 		wp_schedule_event( $timestamp, 'weekly', self::HOOK );
-		update_option( self::OPTION_SCHEDULE_ANCHORED_AT, time(), false );
+		if ( $new_schedule ) {
+			update_option( self::OPTION_SCHEDULE_ANCHORED_AT, time(), false );
+		}
 
 		require_once DHCC_PLUGIN_DIR . '/src/php/services/DispatchAlertService.php';
 		DispatchAlertService::reschedule_preview();

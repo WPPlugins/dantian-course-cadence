@@ -1,0 +1,34 @@
+/* R25: placeholder hint under a prompt form's Body field: the admin dialogs and the trainer's
+   Suggest Edit form (M12). */
+.dcc-placeholder-hint .dcc-form-help-text {
+	margin-block: var(--dcc-spacing-2xs) 0;
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-placeholder-hint__list {
+	margin-block-start: var(--dcc-spacing-2xs);
+}
+
+.dcc-placeholder-hint__list summary {
+	cursor: pointer;
+	font-size: var(--dcc-text-xs);
+	color: var(--dcc-primary);
+	font-weight: var(--dcc-font-weight-medium);
+}
+
+.dcc-placeholder-hint__list dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: var(--dcc-spacing-2xs) var(--dcc-spacing-sm);
+	margin: var(--dcc-spacing-2xs) 0 0;
+	font-size: var(--dcc-text-xs);
+}
+
+.dcc-placeholder-hint__list dt {
+	font-family: monospace;
+}
+
+.dcc-placeholder-hint__list dd {
+	margin: 0;
+}

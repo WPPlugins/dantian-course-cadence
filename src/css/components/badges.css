@@ -25,7 +25,7 @@
    Replaces the former contextual `.dcc-weekly-overview .dcc-badge` override in
    admin.css; keep the base's uppercase + letter-spacing, tighten the box. */
 .dcc-badge--compact {
-	padding: 2px 8px;
+	padding: 2px var(--dcc-spacing-xs);
 	border-radius: 3px;
 	line-height: 1.5;
 }
@@ -38,7 +38,9 @@
 
 .dcc-badge--future {
 	background: var(--dcc-info-bg);
-	color: var(--dcc-primary);
+
+	/* The darker shade: --dcc-primary is under 4.5:1 on this tint in some admin colour schemes. */
+	color: var(--dcc-primary-hover);
 	border: 1px solid var(--dcc-border-primary-soft);
 }
 
@@ -94,23 +96,10 @@
 	border: 1px solid var(--dcc-border-error-soft);
 }
 
-/* Course Badge (Frontend) */
-.dcc-course-badge {
-	display: inline-block;
-	background: var(--dcc-primary-light);
-	/* RF-19: own text token so host-dark can lighten it for the stacked chip (frontend.css); light mode = the primary. */
-	color: var(--dcc-course-badge-text, var(--dcc-primary));
-	padding: 4px var(--dcc-spacing-sm);
-	border-radius: var(--dcc-radius-xl);
-	font-size: 0.85em;
-	font-weight: var(--dcc-font-weight-semibold);
-	margin-inline-start: var(--dcc-spacing-sm);
-}
-
 /* Badge Sizes */
 .dcc-badge--small {
 	font-size: var(--dcc-text-xs);
-	padding: 2px 8px;
+	padding: 2px var(--dcc-spacing-xs);
 }
 
 /* Responsive Badge Adjustments */
@@ -118,11 +107,7 @@
 
 	.dcc-badge {
 		font-size: var(--dcc-text-xs);
-		padding: 3px 8px;
-	}
-
-	.dcc-course-badge {
-		font-size: 0.8em;
+		padding: 3px var(--dcc-spacing-xs);
 	}
 }
 
@@ -146,8 +131,7 @@
    user-overridden colours take precedence over our palette tokens. */
 @media (forced-colors: active) {
 
-	.dcc-badge,
-	.dcc-course-badge {
+	.dcc-badge {
 		border: 1px solid CanvasText;
 		background: Canvas;
 		color: CanvasText;

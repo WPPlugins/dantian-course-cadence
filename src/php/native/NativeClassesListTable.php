@@ -67,6 +67,13 @@ final class NativeClassesListTable extends \WP_List_Table {
 	private string $add_url;
 
 	/**
+	 * Whether any class is archived.
+	 *
+	 * @var bool
+	 */
+	private bool $has_archived;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array<int,array<string,mixed>> $rows          Class rows.
@@ -75,8 +82,9 @@ final class NativeClassesListTable extends \WP_List_Table {
 	 * @param string                         $add_url       Add Class URL.
 	 * @param array<int,int>                 $timeline_counts Timeline counts keyed by class ID.
 	 * @param array<int,string>              $timeline_states Timeline state keyed by class ID.
+	 * @param bool                           $has_archived  Whether any class is archived (for the empty Active view).
 	 */
-	public function __construct( array $rows, array $member_counts, string $view, string $add_url, array $timeline_counts = [], array $timeline_states = [] ) {
+	public function __construct( array $rows, array $member_counts, string $view, string $add_url, array $timeline_counts = [], array $timeline_states = [], bool $has_archived = false ) {
 		parent::__construct(
 			[
 				'singular' => 'class',
@@ -90,6 +98,7 @@ final class NativeClassesListTable extends \WP_List_Table {
 		$this->timeline_states = $timeline_states;
 		$this->view            = $view;
 		$this->add_url         = $add_url;
+		$this->has_archived    = $has_archived;
 	}
 
 	/**
@@ -176,26 +185,50 @@ final class NativeClassesListTable extends \WP_List_Table {
 
 		if ( ! $archived ) {
 			// Archive first (reversible, like Trash): an active class is never one click from deletion.
-			$actions['archive'] = $this->row_action_form( 'archive_class', $class_id, __( 'Archive', 'dantian-course-cadence' ), (string) $item['label'] );
+			// Say what it does before it is done, in the words the archived class's own page uses (M9).
+			$confirm = sprintf(
+				/* translators: %s: class label */
+				__( 'Archive “%s”? Its members see no guidance and get no emails until you restore it.', 'dantian-course-cadence' ),
+				(string) $item['label']
+			);
+			$actions['archive'] = $this->row_action_form( 'archive_class', $class_id, __( 'Archive', 'dantian-course-cadence' ), (string) $item['label'], $confirm );
 			return $this->row_actions( $actions );
 		}
 
+		// The workspace lists active classes only, so an archived row has no way into it.
+		unset( $actions['timeline'] );
+
 		$members   = (int) ( $this->member_counts[ $class_id ] ?? 0 );
 		$timelines = (int) ( $this->timeline_counts[ $class_id ] ?? 0 );
-		$confirm   = sprintf(
-			/* translators: 1: phrase with the number of members, 2: phrase with the number of timelines */
-			__( 'Permanently delete this class, %1$s and %2$s with all their prompts? This cannot be undone.', 'dantian-course-cadence' ),
-			sprintf(
-				/* translators: %d: number of class members */
-				_n( 'its %d member', 'its %d members', $members, 'dantian-course-cadence' ),
-				$members
-			),
-			sprintf(
-				/* translators: %d: number of timelines */
-				_n( '%d timeline', '%d timelines', $timelines, 'dantian-course-cadence' ),
-				$timelines
-			)
+		$label     = sprintf(
+			/* translators: %s: class label, quoted */
+			__( '“%s”', 'dantian-course-cadence' ),
+			(string) $item['label']
 		);
+		$member_text = sprintf(
+			/* translators: %d: number of class members */
+			_n( 'its %d member', 'its %d members', $members, 'dantian-course-cadence' ),
+			$members
+		);
+		$timeline_text = sprintf(
+			/* translators: %d: number of timelines */
+			_n( '%d timeline', '%d timelines', $timelines, 'dantian-course-cadence' ),
+			$timelines
+		);
+		// Only what the class has is named: "its 0 members" reads as a fault (S-13).
+		if ( $members > 0 && $timelines > 0 ) {
+			/* translators: 1: class label, quoted, 2: phrase with the number of members, 3: phrase with the number of timelines */
+			$confirm = sprintf( __( 'Permanently delete %1$s, %2$s and %3$s with all their prompts? This cannot be undone.', 'dantian-course-cadence' ), $label, $member_text, $timeline_text );
+		} elseif ( $timelines > 0 ) {
+			/* translators: 1: class label, quoted, 2: phrase with the number of timelines */
+			$confirm = sprintf( __( 'Permanently delete %1$s and %2$s with all their prompts? This cannot be undone.', 'dantian-course-cadence' ), $label, $timeline_text );
+		} elseif ( $members > 0 ) {
+			/* translators: 1: class label, quoted, 2: phrase with the number of members */
+			$confirm = sprintf( __( 'Permanently delete %1$s and remove %2$s from it? This cannot be undone.', 'dantian-course-cadence' ), $label, $member_text );
+		} else {
+			/* translators: %s: class label, quoted */
+			$confirm = sprintf( __( 'Permanently delete %s? This cannot be undone.', 'dantian-course-cadence' ), $label );
+		}
 
 		$actions['restore'] = $this->row_action_form( 'restore_class', $class_id, __( 'Restore', 'dantian-course-cadence' ), (string) $item['label'] );
 		$actions['delete']  = $this->row_action_form( 'delete_class', $class_id, __( 'Delete permanently', 'dantian-course-cadence' ), (string) $item['label'], $confirm );
@@ -214,7 +247,8 @@ final class NativeClassesListTable extends \WP_List_Table {
 	 * @return string
 	 */
 	private function row_action_form( string $post_action, int $class_id, string $verb, string $subject, string $confirm = '' ): string {
-		$confirm_attr = '' !== $confirm ? ' data-dcc-confirm="' . esc_attr( $confirm ) . '"' : '';
+		$title        = 'delete_class' === $post_action ? __( 'Delete class', 'dantian-course-cadence' ) : __( 'Archive class', 'dantian-course-cadence' );
+		$confirm_attr = '' !== $confirm ? ' data-dcc-confirm="' . esc_attr( $confirm ) . '" data-dcc-confirm-title="' . esc_attr( $title ) . '" data-dcc-confirm-button="' . esc_attr( $verb ) . '"' : '';
 		// Core's red destructive link-button; the stylesheet, not a style attribute, carries the colour.
 		$button_class = 'delete_class' === $post_action ? 'button-link button-link-delete' : 'button-link';
 		// The visible verb stays the button's text; the class it acts on is screen-reader text, so
@@ -266,14 +300,30 @@ final class NativeClassesListTable extends \WP_List_Table {
 	protected function column_timeline( $item ): string {
 		switch ( $this->timeline_states[ (int) $item['id'] ] ?? 'none' ) {
 			case 'running':
-				return esc_html__( 'Running', 'dantian-course-cadence' );
+				$text = __( 'Running', 'dantian-course-cadence' );
+				break;
 			case 'upcoming':
-				return esc_html__( 'Not started', 'dantian-course-cadence' );
+				$text = __( 'Not started', 'dantian-course-cadence' );
+				break;
 			case 'ended':
-				return esc_html__( 'Ended', 'dantian-course-cadence' );
+				$text = __( 'Ended', 'dantian-course-cadence' );
+				break;
 			default:
-				return esc_html__( 'None', 'dantian-course-cadence' );
+				$text = __( 'None — set one up', 'dantian-course-cadence' );
 		}
+		// The workspace lists active classes only: an archived class's state is plain text.
+		if ( NativeClassRepository::STATUS_ARCHIVED === NativeClassRepository::normalise_status( (string) ( $item['status'] ?? '' ) ) ) {
+			return esc_html( empty( $this->timeline_counts[ (int) $item['id'] ] ) ? __( 'None', 'dantian-course-cadence' ) : $text );
+		}
+		// D3-03 (D-43): the state links to the class's timelines; the hidden text names the class,
+		// so each link reads on its own.
+		return sprintf(
+			'<a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
+			esc_url( NativeClassesAdminPage::timeline_url( (int) $item['id'] ) ),
+			esc_html( $text ),
+			/* translators: %s: class label */
+			esc_html( sprintf( __( '(timelines for %s)', 'dantian-course-cadence' ), (string) $item['label'] ) )
+		);
 	}
 
 	/**
@@ -318,6 +368,10 @@ final class NativeClassesListTable extends \WP_List_Table {
 	public function no_items(): void {
 		if ( 'archived' === $this->view ) {
 			echo '<strong>' . esc_html__( 'No archived classes.', 'dantian-course-cadence' ) . '</strong>';
+			return;
+		}
+		if ( $this->has_archived ) {
+			echo '<strong>' . esc_html__( 'No active classes.', 'dantian-course-cadence' ) . '</strong> ' . esc_html__( 'Your classes are in the Archived view. Restore one, or add a new class.', 'dantian-course-cadence' );
 			return;
 		}
 		?>

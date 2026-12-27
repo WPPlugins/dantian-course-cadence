@@ -58,9 +58,15 @@ const entityHiddenLabel = (count) => {
  * @param {Array}    props.courses        - Array of course objects with id, title, years (resolved by the server; empty when the class has no year, which lists it under every year), and optional is_active_now (true when a timeline is running today)
  * @param {number}   props.selectedCourse - Currently selected course ID
  * @param {Function} props.onChange       - Callback when selection changes
+ * @param {boolean}  props.requireChoice  - True when nothing is selected on purpose: a lone course is then offered in the dropdown, not shown as if it were selected
  * @return {Element} React element
  */
-export const CourseSelector = ({ courses, selectedCourse, onChange }) => {
+export const CourseSelector = ({
+	courses,
+	selectedCourse,
+	onChange,
+	requireChoice = false,
+}) => {
 	const years = useMemo(() => extractYears(courses), [courses]);
 	// The server decides the opening year (the site's year, never the browser's
 	// clock; R7). 'all' or a year no class has opens on every year.
@@ -126,7 +132,8 @@ export const CourseSelector = ({ courses, selectedCourse, onChange }) => {
 	// the course name as a static, accessible label instead. TimelineExplorer's
 	// course loader (useAsyncResource) already auto-selects the only course, so
 	// selection state stays correct without an extra callback here.
-	const singleCourse = courses.length === 1 ? courses[0] : null;
+	const singleCourse =
+		courses.length === 1 && !requireChoice ? courses[0] : null;
 
 	return createElement(
 		'div',
@@ -187,42 +194,46 @@ export const CourseSelector = ({ courses, selectedCourse, onChange }) => {
 					)
 			),
 		createElement(
-			'label',
-			{ htmlFor: 'dcc-course-select' },
-			entityLabel('singular', __('Course', 'dantian-course-cadence'))
-		),
-		singleCourse
-			? createElement(
-					'output',
-					{
-						id: 'dcc-course-select',
-						className: 'dcc-course-selector__single',
-					},
-					courseLabel(singleCourse)
-			  )
-			: createElement(
-					'select',
-					{
-						id: 'dcc-course-select',
-						value: selectedCourse,
-						onChange: (event) =>
-							onChange(parseInt(event.target.value, 10) || 0),
-					},
-					createElement(
-						'option',
-						{ value: 0 },
-						entityLabel(
-							'select_item',
-							__('Select a course', 'dantian-course-cadence')
-						)
-					),
-					optionCourses.map((course) =>
+			'div',
+			{ className: 'dcc-course-selector__item' },
+			createElement(
+				'label',
+				{ htmlFor: 'dcc-course-select' },
+				entityLabel('singular', __('Course', 'dantian-course-cadence'))
+			),
+			singleCourse
+				? createElement(
+						'output',
+						{
+							id: 'dcc-course-select',
+							className: 'dcc-course-selector__single',
+						},
+						courseLabel(singleCourse)
+				  )
+				: createElement(
+						'select',
+						{
+							id: 'dcc-course-select',
+							value: selectedCourse,
+							onChange: (event) =>
+								onChange(parseInt(event.target.value, 10) || 0),
+						},
 						createElement(
 							'option',
-							{ key: course.id, value: course.id },
-							courseLabel(course)
+							{ value: 0 },
+							entityLabel(
+								'select_item',
+								__('Select a course', 'dantian-course-cadence')
+							)
+						),
+						optionCourses.map((course) =>
+							createElement(
+								'option',
+								{ key: course.id, value: course.id },
+								courseLabel(course)
+							)
 						)
-					)
-			  )
+				  )
+		)
 	);
 };

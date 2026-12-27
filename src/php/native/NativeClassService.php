@@ -52,10 +52,18 @@ final class NativeClassService {
 	 * @return true|WP_Error True on success, WP_Error on a refused or failed write.
 	 */
 	public function update( int $class_id, array $data ) {
+		// An UPDATE that matches no row is not a failure to $wpdb, so ask first (DS-04).
+		if ( null === NativeClassRepository::find( $class_id ) ) {
+			return new WP_Error( 'dhcc_class_not_found', __( 'Class not found.', 'dantian-course-cadence' ), [ 'status' => 404 ] );
+		}
 		$result = NativeClassRepository::update( $class_id, $data );
 		if ( true === $result ) {
 			$class = NativeClassRepository::find( $class_id );
 			$this->log( 'updated', $class_id, [ 'label' => (string) ( $class['label'] ?? '' ) ] );
+			// The edit form can archive or restore too.
+			if ( array_key_exists( 'status', $data ) ) {
+				self::refresh_catchup_totals();
+			}
 		}
 		return $result;
 	}
@@ -75,6 +83,7 @@ final class NativeClassService {
 		if ( true !== NativeClassRepository::update( $class_id, [ 'status' => $status ] ) ) {
 			return false;
 		}
+		self::refresh_catchup_totals();
 		$archive = NativeClassRepository::STATUS_ARCHIVED === NativeClassRepository::normalise_status( $status );
 		$this->log( $archive ? 'archived' : 'restored', $class_id, [ 'label' => (string) $class['label'] ] );
 		return true;
@@ -94,7 +103,8 @@ final class NativeClassService {
 	 *         removed (`failed` when part of it could not be), or WP_Error `dhcc_class_not_found`.
 	 */
 	public function delete( int $class_id ) {
-		if ( null === NativeClassRepository::find( $class_id ) ) {
+		$class = NativeClassRepository::find( $class_id );
+		if ( null === $class ) {
 			return new WP_Error( 'dhcc_class_not_found', __( 'Class not found.', 'dantian-course-cadence' ), [ 'status' => 404 ] );
 		}
 		$counts = self::delete_class_and_content( $class_id );
@@ -103,6 +113,7 @@ final class NativeClassService {
 				'deleted',
 				$class_id,
 				[
+					'label'             => (string) $class['label'],
 					'members_removed'   => $counts['members'],
 					'timelines_removed' => $counts['timelines'],
 					'prompts_removed'   => $counts['prompts'],
@@ -163,14 +174,15 @@ final class NativeClassService {
 	 * @param int         $class_id   Class row ID.
 	 * @param int         $student_id WP user ID.
 	 * @param string|null $role       Optional. 'student' or 'instructor'; null removes every role.
-	 * @return bool True when the delete ran (whether or not a row matched).
+	 * @return int|false Memberships removed (0 when the person was not a member), or false on failure.
 	 */
-	public function remove_member( int $class_id, int $student_id, ?string $role = null ): bool {
+	public function remove_member( int $class_id, int $student_id, ?string $role = null ): int|false {
 		$removed = NativeClassRepository::remove_member( $class_id, $student_id, $role );
 		if ( false === $removed ) {
 			return false;
 		}
 		if ( $removed > 0 ) {
+			self::refresh_catchup_totals();
 			$this->log(
 				'member_removed',
 				$class_id,
@@ -180,7 +192,18 @@ final class NativeClassService {
 				]
 			);
 		}
-		return true;
+		return $removed;
+	}
+
+	/**
+	 * Drop the cached catch-up totals after a write that changes who is behind (DS-01).
+	 *
+	 * Without this the Overview went on offering "Review & send" for a class that had just been
+	 * archived, until the cache expired. A new enrolment drops them through its own event.
+	 */
+	private static function refresh_catchup_totals(): void {
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/PendingCatchupService.php';
+		\DantianCourseCadence\PendingCatchupService::invalidate_totals_cache();
 	}
 
 	/**
@@ -199,6 +222,9 @@ final class NativeClassService {
 		if ( $class_id <= 0 ) {
 			return $counts;
 		}
+
+		// Before the cascade: a delete that stops part way has still changed who is behind.
+		self::refresh_catchup_totals();
 
 		require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
 		require_once DHCC_PLUGIN_DIR . '/src/php/repositories/PromptRepository.php';

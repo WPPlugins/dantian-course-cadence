@@ -58,7 +58,7 @@ final class CourseStudentsAjaxHandler {
 
 		$course_id = isset( $_POST['course_id'] ) ? absint( wp_unslash( $_POST['course_id'] ) ) : 0;
 		if ( ! $course_id ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid selection', 'dantian-course-cadence' ) ] );
+			wp_send_json_error( [ 'message' => __( 'Choose an item from the list, then try again.', 'dantian-course-cadence' ) ] );
 		}
 
 		// L-15: an unknown course is an error, not an empty recipient list. The capability check above
@@ -69,9 +69,14 @@ final class CourseStudentsAjaxHandler {
 
 		$audience = isset( $_POST['audience'] ) ? sanitize_key( wp_unslash( $_POST['audience'] ) ) : 'student';
 
-		$recipients = 'trainer' === $audience
-			? $this->test_sender->get_course_trainers( $course_id )
-			: $this->test_sender->get_enrolled_students( $course_id );
+		if ( 'trainer' === $audience ) {
+			$recipients = $this->test_sender->get_course_trainers( $course_id );
+		} elseif ( ! empty( $_POST['include_opted_out'] ) ) {
+			// R-04: the Manual Catch-up picker lists the opted-out students too, marked.
+			$recipients = $this->test_sender->get_enrolled_students_with_opt_out( $course_id );
+		} else {
+			$recipients = $this->test_sender->get_enrolled_students( $course_id );
+		}
 
 		wp_send_json_success( $recipients );
 	}

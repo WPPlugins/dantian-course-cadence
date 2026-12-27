@@ -256,8 +256,9 @@ final class EnrollmentService {
 	 * per student (not an instructor account, not an instructor of the course, the
 	 * `dantian_course_cadence_send_catchup_emails` filter), read once per course here. Only a
 	 * course with an active fixed timeline queues (PendingCatchupService::queues_automatic_catchup()).
-	 * A rolling course queues no one (ruling M2): its new students start at their own week 1, and
-	 * the drain would refuse them, so a queued entry would be a false label. A course with no
+	 * A rolling course queues only a student who joined on the send day after the send time, for
+	 * week 1 (H4, PendingCatchupService::queues_rolling_week_one()): the next run sends everyone else
+	 * their week 1, so a queued entry would be a false label (ruling M2). A course with no
 	 * active timeline queues no one (ruling N1): a timeline created before the drain ran would
 	 * have it send half-written prompts; the pending summary lists the student once a timeline
 	 * is active, for a manual send. The queue
@@ -273,14 +274,27 @@ final class EnrollmentService {
 
 		$provider = Providers\LmsProviderRegistry::active();
 		$queued   = false;
-		// One read for every buffered course's active timeline: only an active fixed timeline
-		// queues an automatic catch-up (rulings M2 and N1, PendingCatchupService::queues_automatic_catchup()).
+		// One read for every buffered course's active timeline: only an active timeline
+		// queues an automatic catch-up (PendingCatchupService::queues_automatic_catchup(), and
+		// queues_rolling_week_one() for a rolling one).
 		$timelines = ( new TimelineService() )->get_active_timelines_for_courses( array_map( 'intval', array_keys( $buffer ) ) );
 
 		foreach ( $buffer as $course_id => $users ) {
 			$course_id = (int) $course_id;
-			if ( ! PendingCatchupService::queues_automatic_catchup( $timelines[ $course_id ] ?? null ) ) {
-				continue;
+			$timeline  = $timelines[ $course_id ] ?? null;
+			if ( ! PendingCatchupService::queues_automatic_catchup( $timeline ) ) {
+				if ( null === $provider || empty( $timeline ) ) {
+					continue;
+				}
+				$dates = ( new self() )->resolve_enrollment_dates( $provider, $course_id, array_map( 'intval', array_keys( $users ) ) );
+				$users = array_filter(
+					$users,
+					static fn( $joined_at, $user_id ): bool => PendingCatchupService::queues_rolling_week_one( $timeline, (int) $joined_at, $dates[ (int) $user_id ] ?? null ),
+					ARRAY_FILTER_USE_BOTH
+				);
+				if ( [] === $users ) {
+					continue;
+				}
 			}
 			$user_ids = array_map( 'intval', array_keys( $users ) );
 
@@ -802,7 +816,8 @@ final class EnrollmentService {
 	 * delivery via the suppress_dispatch filter and the weeks are recorded as sent, so
 	 * `sent` is true), `nothing_to_send` (the student already has every due prompt),
 	 * `mail_failed` (wp_mail returned false; the failure is recorded for the retry cron),
-	 * `ineligible` (instructor, opted out, no course/timeline, rolling timeline, or user missing).
+	 * `ineligible` (instructor, opted out, no course/timeline, a rolling
+	 * timeline outside its week 1 window (H4), or user missing).
 	 *
 	 * @param int    $course_id The course ID.
 	 * @param int    $user_id   The student user ID.
@@ -826,7 +841,7 @@ final class EnrollmentService {
 
 	/**
 	 * Gather one student's catch-up for one course: the eligibility re-check, the course and its
-	 * active (fixed) timeline, the due week, and the student-visible prompts not yet received,
+	 * active timeline, the due week (a rolling student: week 1 only, H4), and the student-visible prompts not yet received,
 	 * grouped by week.
 	 *
 	 * @param int $course_id The course ID.
@@ -850,14 +865,19 @@ final class EnrollmentService {
 			return [ 'reason' => 'ineligible' ];
 		}
 
-		// Rolling timelines have no catch-up — students progress per-week from their enrollment date.
+		$now = current_time( 'mysql' );
 		if ( TimelineService::is_rolling( $timeline ) ) {
-			return [ 'reason' => 'ineligible' ];
+			// H4: week 1 only, and only when no weekly run will send it. Asked again here because the
+			// class can be paused, or the send day changed, while the student waits in the queue.
+			if ( ! PendingCatchupService::rolling_week_one_missed( $timeline, $this->timeline_service->enrollment_date( $user_id, $course_id ), $now ) ) {
+				return [ 'reason' => 'ineligible' ];
+			}
+			$current_week = 1;
+		} else {
+			// The DUE week — last dispatch not suppressed by a break — not the calendar week,
+			// so an enrolment during a break is caught up only to what has actually gone out.
+			$current_week = $this->timeline_service->calculate_due_week( $timeline, $now );
 		}
-
-		// The DUE week — last dispatch not suppressed by a break — not the calendar week,
-		// so an enrolment during a break is caught up only to what has actually gone out.
-		$current_week = $this->timeline_service->calculate_due_week( $timeline, current_time( 'mysql' ) );
 
 		// Student-visible prompts up to the current week. The audience prefilter
 		// matters here (not only at render time, where it always applied): DB v6
@@ -916,6 +936,9 @@ final class EnrollmentService {
 		$prompts_by_week = $prepared['prompts_by_week'];
 		$course_id       = $course->ID;
 		$user_id         = (int) $user->ID;
+		if ( 'pending' !== $mode && TimelineService::is_rolling( $timeline ) ) {
+			$mode = 'first_week'; // H4: a rolling student's own week 1. They have missed nothing.
+		}
 
 		$context = $this->student_context( $user, $course, $current_week );
 
@@ -926,6 +949,12 @@ final class EnrollmentService {
 		// Send consolidated catch-up email.
 		if ( 'pending' === $mode ) {
 			$subject = self::pending_subject( $course );
+		} elseif ( 'first_week' === $mode ) {
+			$subject = sprintf(
+				/* translators: %s: course title */
+				__( 'Welcome to %s - Your week 1 guidance', 'dantian-course-cadence' ),
+				$course->post_title
+			);
 		} else {
 			$subject = sprintf(
 				/* translators: %s: course title */
@@ -968,7 +997,7 @@ final class EnrollmentService {
 			if ( $sent ) {
 				$this->email_tracking_service->record_sent_prompts( $course_id, $timeline['id'], $week, $user_id, $week_prompts, EmailTrackingRepository::KIND_CATCHUP );
 			} else {
-				$this->email_tracking_service->record_failed_prompts( $course_id, $timeline['id'], $week, $user_id, $week_prompts, 'wp_mail returned false (catch-up)', EmailTrackingRepository::KIND_CATCHUP );
+				$this->email_tracking_service->record_failed_prompts( $course_id, $timeline['id'], $week, $user_id, $week_prompts, EmailService::failure_reason( 'wp_mail returned false (catch-up)' ), EmailTrackingRepository::KIND_CATCHUP );
 			}
 		}
 
@@ -1005,7 +1034,7 @@ final class EnrollmentService {
 	 * Heading shown in the branded shell of a single-course catch-up email.
 	 *
 	 * @param CourseRef $course The course reference.
-	 * @param string    $mode   'welcome' or 'pending'.
+	 * @param string    $mode   'welcome', 'first_week' or 'pending'.
 	 * @return string Heading text.
 	 */
 	private function catchup_heading( CourseRef $course, string $mode ): string {
@@ -1015,6 +1044,10 @@ final class EnrollmentService {
 				__( 'New guidance for %s', 'dantian-course-cadence' ),
 				$course->post_title
 			);
+		}
+
+		if ( 'first_week' === $mode ) {
+			return __( 'Your week 1 guidance', 'dantian-course-cadence' );
 		}
 
 		return __( 'Your guidance catch-up', 'dantian-course-cadence' );
@@ -1203,7 +1236,7 @@ final class EnrollmentService {
 						$week,
 						$user_id,
 						$week_prompts,
-						'wp_mail returned false (consolidated catch-up)',
+						EmailService::failure_reason( 'wp_mail returned false (consolidated catch-up)' ),
 						EmailTrackingRepository::KIND_CATCHUP
 					);
 				}
@@ -1249,15 +1282,18 @@ final class EnrollmentService {
 	 * @param callable|null               $after_each  Called with the user ID and its outcome as soon as
 	 *                                                 each student's outcome is final, in selection order.
 	 *                                                 A queued send persists its progress here.
+	 * @param int                         $only_prompt Send only this prompt of the selected weeks (Send now), without
+	 *                                                 the due-week cap; 0 sends every prompt of those weeks the
+	 *                                                 student lacks, up to the due week.
 	 * @return array<int,array{sent:bool,reason:string,weeks_sent:array<int,int>}> user_id => outcome, in selection order.
 	 */
-	public function send_pending_weeks_batch( int $course_id, array $selection, ?callable $before_each = null, ?callable $after_each = null ): array {
+	public function send_pending_weeks_batch( int $course_id, array $selection, ?callable $before_each = null, ?callable $after_each = null, int $only_prompt = 0 ): array {
 		$pending = [];
 		foreach ( $selection as $uid => $weeks ) {
 			$pending[ (int) $uid ] = array_values( array_unique( array_filter( array_map( 'absint', (array) $weeks ) ) ) );
 		}
 
-		$batch   = $this->pending_batch_context( $course_id, array_keys( array_filter( $pending ) ) );
+		$batch   = $this->pending_batch_context( $course_id, array_keys( array_filter( $pending ) ), $only_prompt );
 		$results = [];
 		foreach ( $pending as $user_id => $weeks ) {
 			if ( empty( $weeks ) ) {
@@ -1283,10 +1319,11 @@ final class EnrollmentService {
 	 *
 	 * @param int   $course_id Course ID.
 	 * @param int[] $user_ids  Students in the batch who have weeks to send.
+	 * @param int   $only_prompt Keep only this prompt (Send now, which the due week does not cap); 0 keeps them all.
 	 * @return array<string,mixed>|null The batch context, or null when the provider, course or
 	 *                                  active timeline is missing (every student is ineligible).
 	 */
-	private function pending_batch_context( int $course_id, array $user_ids ): ?array {
+	private function pending_batch_context( int $course_id, array $user_ids, int $only_prompt = 0 ): ?array {
 		if ( empty( $user_ids ) ) {
 			return null;
 		}
@@ -1307,6 +1344,9 @@ final class EnrollmentService {
 
 		$student_prompts = [];
 		foreach ( $this->prompt_service->get_all_prompts_for_timeline( $timeline['id'] ) as $prompt ) {
+			if ( $only_prompt > 0 && (int) $prompt['id'] !== $only_prompt ) {
+				continue;
+			}
 			$audience = $prompt['audience'] ?? '';
 			if ( 'student' === $audience || 'both' === $audience ) {
 				$student_prompts[] = $prompt;
@@ -1322,6 +1362,10 @@ final class EnrollmentService {
 			'rolling'          => $rolling,
 			'enrollment_dates' => $rolling ? $this->resolve_enrollment_dates( $provider, $course_id, $user_ids ) : [],
 			'student_prompts'  => $student_prompts,
+			// Send now's week is sent although its slot is to come, but only while it still counts as
+			// gone out: a job can run late, after the class was given a break or re-dated.
+			'past_due_cap'     => $only_prompt > 0 && [] !== $student_prompts
+				&& $this->prompt_service->week_has_gone_out( (int) $timeline['id'], (int) $student_prompts[0]['week_number'] ),
 			'subject'          => self::pending_subject( $course ),
 			'eligibility'      => [
 				'provider'            => $provider,
@@ -1350,12 +1394,18 @@ final class EnrollmentService {
 		}
 
 		// Per-type DUE week (rolling: from the enrolment date), the cap every catch-up surface
-		// shares — caps the send window and feeds the intro line.
+		// but Send now shares — caps the send window and feeds the intro line.
 		$current_week = $batch['catchup']->student_due_week( $timeline, current_time( 'mysql' ), $batch['rolling'] ? ( $batch['enrollment_dates'][ $user_id ] ?? null ) : null );
+
+		// Send now names one prompt in a week whose emails have already gone out, which a manual
+		// dispatch can do before that week's slot. The admin asked for that week, so it is not capped.
+		if ( $batch['past_due_cap'] ) {
+			$current_week = max( $current_week, max( $weeks ) );
+		}
 
 		$selected = array_flip( $weeks );
 
-		// The selected weeks' prompts (capped at the student's current week), then only the
+		// The selected weeks' prompts (capped at the week above), then only the
 		// prompts this student has NOT received (DB v6 per-prompt predicate — a week the
 		// student partially received now sends exactly the missing prompts, not nothing).
 		$candidates = [];
@@ -1484,7 +1534,7 @@ final class EnrollmentService {
 				$this->email_tracking_service->record_sent_prompts( $course_id, $timeline_id, $week, $user_id, $week_prompts, EmailTrackingRepository::KIND_CATCHUP );
 				$result['weeks_sent'][] = $week;
 			} else {
-				$this->email_tracking_service->record_failed_prompts( $course_id, $timeline_id, $week, $user_id, $week_prompts, 'wp_mail returned false (pending catch-up)', EmailTrackingRepository::KIND_CATCHUP );
+				$this->email_tracking_service->record_failed_prompts( $course_id, $timeline_id, $week, $user_id, $week_prompts, EmailService::failure_reason( 'wp_mail returned false (pending catch-up)' ), EmailTrackingRepository::KIND_CATCHUP );
 			}
 		}
 		$result['sent']   = $sent;
@@ -1525,7 +1575,8 @@ final class EnrollmentService {
 	 * @param array     $context         Placeholder context.
 	 * @param CourseRef $course          The course reference (provider-agnostic).
 	 * @param int       $current_week    The due week (last dispatched) — bounds the content, not the wording.
-	 * @param string    $mode            'welcome' (new enrolment) or 'pending' (existing student, guidance not yet received).
+	 * @param string    $mode            'welcome' (new enrolment), 'first_week' (new enrolment on a rolling timeline) or
+	 *                                   'pending' (existing student, guidance not yet received).
 	 * @param int       $student_week    The student's calendar week, named in the welcome sentence; 0 falls back to the due week.
 	 * @return string The email body HTML.
 	 */
@@ -1537,6 +1588,12 @@ final class EnrollmentService {
 			$opening = sprintf(
 				/* translators: %s: course title */
 				esc_html__( 'Here is the guidance for %s that you haven\'t received yet:', 'dantian-course-cadence' ),
+				esc_html( $course->post_title )
+			);
+		} elseif ( 'first_week' === $mode ) {
+			$opening = sprintf(
+				/* translators: %s: course title */
+				esc_html__( 'Welcome to %s! Here is your guidance for week 1:', 'dantian-course-cadence' ),
 				esc_html( $course->post_title )
 			);
 		} else {
@@ -1578,7 +1635,7 @@ final class EnrollmentService {
 		}
 
 		// R3-06: the first email a student gets links to their guidance, like every weekly email does.
-		$deep_link = GuidanceLink::for_course_week( (int) $course->ID, $current_week );
+		$deep_link = GuidanceLink::for_course_week( (int) $course->ID, self::last_listed_week( $prompts_by_week, $current_week ) );
 		if ( '' !== $deep_link ) {
 			$sections[] = EmailSectionRenderer::view_online_link( $deep_link );
 		}
@@ -1592,6 +1649,25 @@ final class EnrollmentService {
 		}
 
 		return apply_filters( 'dantian_course_cadence_catchup_email_body', implode( "\n", $sections ), $course, $current_week, $prompts_by_week, $mode );
+	}
+
+	/**
+	 * The latest week a catch-up email lists student guidance for, so its "View online" link opens
+	 * on that guidance and not on a later week that has none (R-08).
+	 *
+	 * @param array<int, array<int, array<string, mixed>>> $prompts_by_week Prompts grouped by week number.
+	 * @param int                                          $fallback        Week to use when nothing is listed.
+	 * @return int Week number.
+	 */
+	private static function last_listed_week( array $prompts_by_week, int $fallback ): int {
+		$listed = array_keys(
+			array_filter(
+				$prompts_by_week,
+				static fn( array $prompts ): bool => [] !== array_intersect( [ 'student', 'both' ], array_column( $prompts, 'audience' ) )
+			)
+		);
+
+		return [] === $listed ? $fallback : (int) max( $listed );
 	}
 
 	/**
@@ -1660,7 +1736,7 @@ final class EnrollmentService {
 			}
 
 			// R3-06: each course links to its own guidance (TL-1: the link names its course).
-			$deep_link = GuidanceLink::for_course_week( (int) $course->ID, (int) $current_week );
+			$deep_link = GuidanceLink::for_course_week( (int) $course->ID, self::last_listed_week( $prompts_by_week, (int) $current_week ) );
 			if ( '' !== $deep_link ) {
 				$sections[] = EmailSectionRenderer::view_online_link( $deep_link );
 			}

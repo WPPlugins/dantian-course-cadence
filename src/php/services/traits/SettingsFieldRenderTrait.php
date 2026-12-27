@@ -233,6 +233,8 @@ trait SettingsFieldRenderTrait {
 				'quicktags'     => true,
 			]
 		);
+		$dhcc_js_path = 'build/email-template-example.js';
+		wp_enqueue_script_module( 'dhcc-email-template-example', plugins_url( $dhcc_js_path, DHCC_PLUGIN_FILE ), [], AssetHelper::version( $dhcc_js_path ) );
 		?>
 		<p class="description">
 			<?php
@@ -250,8 +252,9 @@ trait SettingsFieldRenderTrait {
 		</p>
 		<details>
 			<summary><?php esc_html_e( 'Example template (read-only)', 'dantian-course-cadence' ); ?></summary>
-			<p class="description"><?php esc_html_e( 'Copy this into the editor above as a starting point.', 'dantian-course-cadence' ); ?></p>
-			<pre style="white-space: pre-wrap; max-width: 600px;"><?php echo esc_html( $this->get_default_email_template() ); ?></pre>
+			<p class="description"><?php esc_html_e( 'A starting point for the editor above. To paste it yourself, switch the editor from Visual to Code first, or the tags show as text.', 'dantian-course-cadence' ); ?></p>
+			<p><button type="button" class="button dcc-insert-example" id="dcc-insert-email-example" hidden><?php esc_html_e( 'Insert example', 'dantian-course-cadence' ); ?></button></p>
+			<pre id="dcc-email-example" style="white-space: pre-wrap; max-width: 600px;"><?php echo esc_html( $this->get_default_email_template() ); ?></pre>
 		</details>
 		<details>
 			<summary><?php esc_html_e( 'Placeholder reference', 'dantian-course-cadence' ); ?></summary>

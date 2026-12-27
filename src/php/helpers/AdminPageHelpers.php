@@ -30,14 +30,18 @@ final class AdminPageHelpers {
 	 * a small "Open in Scheduler" link on the right (useful for pages that have
 	 * a corresponding deep-link in the SPA).
 	 *
-	 * @param string $page_label  The current page label (matches the <h1>).
+	 * @param string $page_label  The current page label (the <h1>, or the open tab under it).
 	 * @param string $action_url  Optional deep-link URL into the SPA.
 	 * @param string $action_text Optional label for the action link.
+	 * @param string $section_url  Optional URL of the screen this page belongs to, e.g. the Classes list.
+	 * @param string $section_text Optional name of that screen.
 	 */
 	public static function render_breadcrumb(
 		string $page_label,
 		string $action_url = '',
-		string $action_text = ''
+		string $action_text = '',
+		string $section_url = '',
+		string $section_text = ''
 	): void {
 		$parent_url = admin_url( 'admin.php?page=dantian-course-cadence' );
 		// Matches the admin menu label and every page <h1> (one consistent name).
@@ -45,12 +49,11 @@ final class AdminPageHelpers {
 
 		echo '<nav class="dcc-admin-breadcrumb" aria-label="' . esc_attr__( 'Page breadcrumb', 'dantian-course-cadence' ) . '">';
 		echo '<span>';
-		printf(
-			'<a href="%s">%s</a> <span aria-hidden="true">›</span> <span aria-current="page">%s</span>',
-			esc_url( $parent_url ),
-			esc_html( $parent_name ),
-			esc_html( $page_label )
-		);
+		printf( '<a href="%s">%s</a> <span aria-hidden="true">›</span> ', esc_url( $parent_url ), esc_html( $parent_name ) );
+		if ( '' !== $section_url && '' !== $section_text ) {
+			printf( '<a href="%s">%s</a> <span aria-hidden="true">›</span> ', esc_url( $section_url ), esc_html( $section_text ) );
+		}
+		printf( '<span aria-current="page">%s</span>', esc_html( $page_label ) );
 		echo '</span>';
 
 		if ( $action_url && $action_text ) {

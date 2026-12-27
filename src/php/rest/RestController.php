@@ -29,6 +29,8 @@ require_once DHCC_PLUGIN_DIR . '/src/php/rest/CourseRestController.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/TimelineRestController.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/PromptRestController.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/WorkflowRestController.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/rest/SessionLinkRestController.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/rest/SendNowRestController.php';
 
 /**
  * REST controller façade.
@@ -58,6 +60,8 @@ final class RestController {
 		( new TimelineRestController( ...$services ) )->register_routes();
 		( new PromptRestController( ...$services ) )->register_routes();
 		( new WorkflowRestController( ...$services ) )->register_routes();
+		( new SessionLinkRestController( ...$services ) )->register_routes();
+		( new SendNowRestController( ...$services ) )->register_routes();
 	}
 
 	/**

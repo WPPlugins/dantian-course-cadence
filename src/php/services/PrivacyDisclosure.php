@@ -87,12 +87,12 @@ final class PrivacyDisclosure {
 			'prompt_versions'      => [
 				'label'     => __( 'Prompt version history', 'dantian-course-cadence' ),
 				'fields'    => [
-					__( 'snapshots of a prompt (subject, body, attachment link, linked lessons, placeholders, audience, day offset)', 'dantian-course-cadence' ),
+					__( 'snapshots of a prompt (subject, body, attachment link, linked lessons, placeholders, audience, prompt type, day offset)', 'dantian-course-cadence' ),
 					__( 'version number and change source', 'dantian-course-cadence' ),
 					__( 'the user who made the change', 'dantian-course-cadence' ),
 					__( 'timestamp', 'dantian-course-cadence' ),
 				],
-				'columns'   => [ 'prompt_id', 'version_number', 'subject', 'body', 'attachments', 'linked_lessons', 'placeholders', 'audience', 'day_offset', 'changed_by', 'change_source', 'created_at' ],
+				'columns'   => [ 'prompt_id', 'version_number', 'subject', 'body', 'attachments', 'linked_lessons', 'placeholders', 'audience', 'prompt_type', 'day_offset', 'changed_by', 'change_source', 'created_at' ],
 				'purpose'   => __( 'Lets administrators roll a prompt back to an earlier version.', 'dantian-course-cadence' ),
 				'retention' => __( 'Kept for as long as the prompt exists, and removed automatically once the prompt has been deleted; not removed by age.', 'dantian-course-cadence' ),
 				'erasure'   => __( 'The identifier of the editing user is removed; the content is kept as content history, because it is no longer personal data once the link to the person is gone.', 'dantian-course-cadence' ),
@@ -118,6 +118,17 @@ final class PrivacyDisclosure {
 				'purpose'   => __( 'Trainer emails are operational messages: the weekly trainer guidance, and the emails confirming that a trainer\'s suggested edit was received and whether it was approved or not approved. Trainers can opt out of each kind on the email preferences page, where this is explained before they choose.', 'dantian-course-cadence' ),
 				'retention' => __( 'Kept for as long as the user account exists on the site.', 'dantian-course-cadence' ),
 				'erasure'   => __( 'Kept when a personal data erasure request is fulfilled, so that the person is not emailed again; deleted when the user account is deleted or the user is removed from the site.', 'dantian-course-cadence' ),
+				'student'   => false,
+			],
+			'trainer_course_mode'  => [
+				'label'     => __( 'Trainer guidance-weeks choice', 'dantian-course-cadence' ),
+				'fields'    => [
+					__( 'the courses on which the trainer chose to receive the weekly trainer guidance only in the weeks they run a scheduled session (a per-site user preference)', 'dantian-course-cadence' ),
+				],
+				'columns'   => [ 'dhcc_trainer_course_mode' ],
+				'purpose'   => __( 'Where sessions are scheduled for a course, a trainer can choose on the email preferences page to receive the weekly trainer guidance only in the weeks they run a session, instead of every week.', 'dantian-course-cadence' ),
+				'retention' => __( 'Kept for as long as the user account exists on the site.', 'dantian-course-cadence' ),
+				'erasure'   => __( 'Deleted when a personal data erasure request is fulfilled, and when the user account is deleted or the user is removed from the site. The trainer then receives the weekly trainer guidance every week again, unless they opted out of it.', 'dantian-course-cadence' ),
 				'student'   => false,
 			],
 			'view_mode'            => [
@@ -200,7 +211,7 @@ final class PrivacyDisclosure {
 	 * @return string Plain text.
 	 */
 	public static function use_statement(): string {
-		return __( 'Email delivery records are used to prevent duplicate sends and to display delivery status to administrators. Trainer edits are reviewed and applied to guidance content. Students can opt out of guidance emails for each course, and trainers can opt out of the weekly trainer guidance and of the edit-review emails, on the email preferences page.', 'dantian-course-cadence' );
+		return __( 'Email delivery records are used to prevent duplicate sends and to display delivery status to administrators. Trainer edits are reviewed and applied to guidance content. Students can opt out of guidance emails for each course, and trainers can opt out of the weekly trainer guidance and of the edit-review emails, on the email preferences page. Where sessions are scheduled, trainers can also choose there to receive the weekly trainer guidance only in the weeks they run a session.', 'dantian-course-cadence' );
 	}
 
 	/**
@@ -232,6 +243,15 @@ final class PrivacyDisclosure {
 	 * @return string Plain text (escape on output).
 	 */
 	public static function student_notice(): string {
+		return implode( ' ', self::student_notice_parts() );
+	}
+
+	/**
+	 * The student notice, one point per entry, for a page that lists them.
+	 *
+	 * @return string[] Plain text.
+	 */
+	public static function student_notice_parts(): array {
 		$retain_days = PrivacyService::retain_days();
 		$parts       = [
 			CourseHelper::labels()['delivery_log_notice'],
@@ -248,9 +268,11 @@ final class PrivacyDisclosure {
 		];
 		foreach ( self::stores() as $store ) {
 			if ( $store['student'] ) {
-				$parts[] = $store['erasure'];
+				// Named, because two stores can share an erasure rule and would read as a repeat.
+				/* translators: 1: what is stored, e.g. "Guidance-email opt-out", 2: what happens to it on erasure (a sentence). */
+				$parts[] = sprintf( __( '%1$s: %2$s', 'dantian-course-cadence' ), $store['label'], $store['erasure'] );
 			}
 		}
-		return implode( ' ', $parts );
+		return $parts;
 	}
 }

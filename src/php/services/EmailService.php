@@ -16,8 +16,10 @@ require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/PromptService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailTrackingService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/PendingCatchupService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/DispatchAlertService.php'; // OPTION_LAST_COMPLETED (its heavy requires are lazy, so no load cycle).
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/UserBatchLoader.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/GuidanceLink.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/PlaceholderHelper.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/ajax/EmailPrefsAjaxHandler.php';
@@ -26,6 +28,13 @@ require_once DHCC_PLUGIN_DIR . '/src/php/ajax/EmailPrefsAjaxHandler.php';
  * Email service.
  */
 final class EmailService {
+	/**
+	 * What the mail system said about the last send that failed ('' when it succeeded or said nothing).
+	 *
+	 * @var string
+	 */
+	private static string $last_mail_error = '';
+
 	/**
 	 * Option row that marks a weekly dispatch in flight (PHP-3). Listed in StoredNames::OPTIONS, so uninstall deletes it by name.
 	 */
@@ -60,6 +69,16 @@ final class EmailService {
 	private const CONTINUE_DELAY = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * Transient: when the last finished dispatch started (Unix time). Kept for COOLDOWN seconds.
+	 */
+	private const COOLDOWN_TRANSIENT = 'dhcc_last_email_dispatch';
+
+	/**
+	 * How long the last run is remembered, to stop a second firing of the same weekly event.
+	 */
+	private const COOLDOWN = 23 * HOUR_IN_SECONDS;
+
+	/**
 	 * Timeline service.
 	 *
 	 * @var TimelineService
@@ -79,6 +98,15 @@ final class EmailService {
 	private EmailTrackingService $email_tracking_service;
 
 	/**
+	 * The session route of each course's trainer week this request, keyed by course id: written by
+	 * owed_prompts_for_entry() (Pass 1) and read by the trainer send for its session line (D-15)
+	 * and by the admin digest (D-04), so neither re-asks Training Hub nor re-derives the route.
+	 *
+	 * @var array<int, array>
+	 */
+	private array $session_routes = [];
+
+	/**
 	 * Initialize the class.
 	 */
 	public function __construct() {
@@ -90,7 +118,7 @@ final class EmailService {
 	/**
 	 * Run the weekly dispatch while holding the in-flight lock (PHP-3).
 	 *
-	 * The 23 h rate-limit transient is read before the send loop and written after it, and the
+	 * The cooldown transient is read before the send loop and written after it, and the
 	 * manual trigger deletes it, so it cannot stop two runs that overlap: both read the per-prompt
 	 * received-map before either records a send, and every recipient is emailed twice. The lock
 	 * is taken first, before the transient check, and released in `finally` so a run that throws
@@ -107,7 +135,7 @@ final class EmailService {
 	/**
 	 * Run the next pass of a weekly dispatch that hit its batch cap (the HOOK_CONTINUE handler).
 	 *
-	 * It is the same locked, eligibility- and dedup-gated dispatch: only the 23 h rate-limit check
+	 * It is the same locked, eligibility- and dedup-gated dispatch: only the cooldown check
 	 * is skipped, because the run it continues has not finished. A pass that finds the lock held
 	 * is rescheduled with the same args rather than dropped.
 	 *
@@ -125,6 +153,51 @@ final class EmailService {
 			self::schedule_continuation( [ $pass, $sent_so_far, $failed_so_far, $delivered ] );
 		}
 		return $result;
+	}
+
+	/**
+	 * When the run that already served the current dispatch slot started, or 0 when none has.
+	 *
+	 * The one cooldown rule, read by the dispatch gate and by the Email Delivery status line: a
+	 * scheduled run stands down only when a dispatch started at or after that run's own slot
+	 * (CronScheduler::previous_occurrence()), so a second firing of the event sends nothing. A
+	 * manual run before the slot never counts: the class week can turn in between, and no later
+	 * automatic run would send the new week (H1, 2026-12-27). Repeats are the ledger's to stop.
+	 *
+	 * @return int Unix time, or 0 when the scheduled run may go ahead.
+	 */
+	public static function slot_served_at(): int {
+		$started = (int) get_transient( self::COOLDOWN_TRANSIENT );
+		$slot    = CronScheduler::previous_occurrence( current_datetime(), CronScheduler::get_dispatch_day(), CronScheduler::get_dispatch_time() );
+		return $started >= $slot->getTimestamp() ? $started : 0;
+	}
+
+	/**
+	 * Is a weekly dispatch run under way: a pass holding the in-flight lock, or a capped run
+	 * waiting for its next pass (a pending HOOK_CONTINUE event)?
+	 *
+	 * Until such a run finishes, OPTION_LAST_COMPLETED still names the previous run, although the
+	 * run is already sending the calendar week. PromptService's "has this week gone out" check
+	 * (1.1.0, D-34a) asks this so a re-send is not accepted into a week being sent.
+	 *
+	 * @return bool
+	 */
+	public static function dispatch_in_progress(): bool {
+		global $wpdb;
+		// The lock row is written with a raw INSERT (insert_dispatch_lock()), so read the table, not the options cache.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the lock must be read from the table itself.
+		$held = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name = %s', $wpdb->options, self::DISPATCH_LOCK ) );
+		if ( null !== $held && (int) $held > time() - self::LOCK_STALE_AFTER ) {
+			return true;
+		}
+		// A continuation's args change every pass, so wp_next_scheduled() (which needs them) cannot
+		// find it. _get_cron_array() is core's reader of the cron option (WP 2.1+).
+		foreach ( (array) _get_cron_array() as $hooks ) {
+			if ( is_array( $hooks ) && ! empty( $hooks[ self::HOOK_CONTINUE ] ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -235,15 +308,15 @@ final class EmailService {
 	}
 
 	/**
-	 * Dispatch weekly emails with rate limiting.
+	 * Dispatch weekly emails, once per scheduled slot.
 	 *
 	 * Consolidates all courses per user into a single digest email
 	 * to reduce cognitive overload. Students and trainers each receive
 	 * one email per week containing guidance for ALL their enrolled courses.
 	 *
-	 * Security fix: HIGH-006 - Add rate limiting to prevent abuse
+	 * Security fix: HIGH-006 - A repeat of a slot already served sends nothing (slot_served_at())
 	 *
-	 * Ordering contract, at BOTH exits: the durable completion marker and the rate-limit
+	 * Ordering contract, at BOTH exits: the durable completion marker and the served-slot
 	 * transient are written as soon as the student work is done, and only then is the
 	 * best-effort awareness work (totals cache + admin/trainer digest) run, inside its own
 	 * try/catch. The digest reads providers, tracking and wp_mail; a Throwable there used to
@@ -253,7 +326,7 @@ final class EmailService {
 	 *
 	 * Batch cap (PHP-2, ruling A): the cap is an attempt budget per pass, not a completion signal.
 	 * A pass that reaches it writes neither marker and schedules the next pass (HOOK_CONTINUE),
-	 * which skips only the rate-limit check. The pass that ends below the cap, or the one that
+	 * which skips only the served-slot check. The pass that ends below the cap, or the one that
 	 * stops the chain (MAX_PASSES reached, or a capped pass that sent nothing), is the one that
 	 * completes the run and sends the digest.
 	 *
@@ -266,13 +339,14 @@ final class EmailService {
 	 *         delivered at least one email to, read back from the delivery log; only the full path sets it.
 	 */
 	private function run_weekly_dispatch( int $pass = 1, int $sent_so_far = 0, int $failed_so_far = 0, array $delivered_so_far = [] ): array {
-		// HIGH-006: Check rate limit (23 hours between dispatches). A continuation pass skips it:
-		// the run it continues has not finished, so it never set the transient.
-		$last_dispatch = 1 === $pass ? get_transient( 'dhcc_last_email_dispatch' ) : false;
-		if ( $last_dispatch ) {
+		// HIGH-006: one run per slot (slot_served_at()). A continuation pass skips the check: the run
+		// it continues has not finished, so it never set the transient.
+		$started   = time();
+		$served_at = 1 === $pass ? self::slot_served_at() : 0;
+		if ( $served_at > 0 ) {
 			Logger::log_info(
-				'dispatch_weekly_emails bailed — rate limit active',
-				[ 'last_dispatch_timestamp' => $last_dispatch ]
+				'dispatch_weekly_emails bailed — this slot has already been dispatched',
+				[ 'last_dispatch_timestamp' => $served_at ]
 			);
 			return [
 				'sent'   => 0,
@@ -404,6 +478,7 @@ final class EmailService {
 				$course_data[] = [
 					'course'      => $course,
 					'timeline_id' => $timeline['id'],
+					'timeline'    => $timeline,     // D-07: the session window is this timeline's week.
 					'is_rolling'  => false,
 					'week'        => $week,
 					'prompts'     => $prompts,
@@ -424,7 +499,7 @@ final class EmailService {
 			// The dispatch is finished the moment the student work is: record the durable
 			// completion marker and the rate limit BEFORE any awareness work, never after.
 			update_option( DispatchAlertService::OPTION_LAST_COMPLETED, time(), false );
-			set_transient( 'dhcc_last_email_dispatch', time(), 23 * HOUR_IN_SECONDS );
+			set_transient( self::COOLDOWN_TRANSIENT, $started, self::COOLDOWN );
 
 			try {
 				PendingCatchupService::invalidate_totals_cache();
@@ -562,7 +637,8 @@ final class EmailService {
 								$entry['timeline_id'],
 								$entry['prompts'],
 								$entry['week'],
-								$audience
+								$audience,
+								! empty( $entry['top_up'] )
 							);
 							if ( $sent ) {
 								// One row per prompt actually included (DB v6 content identity).
@@ -595,7 +671,8 @@ final class EmailService {
 							$entry['timeline_id'],
 							$entry['prompts'],
 							$entry['week'],
-							$audience
+							$audience,
+							! empty( $entry['top_up'] )
 						);
 					} else {
 						// Multiple courses — send consolidated digest. null = nothing to
@@ -627,7 +704,7 @@ final class EmailService {
 								$entry['week'],
 								$user_id,
 								$entry['prompts'],
-								'wp_mail returned false (consolidated digest)'
+								self::failure_reason( 'wp_mail returned false (consolidated digest)' )
 							);
 						}
 					}
@@ -676,8 +753,9 @@ final class EmailService {
 			// BEFORE the awareness work so a digest failure cannot un-complete the dispatch.
 			update_option( DispatchAlertService::OPTION_LAST_COMPLETED, time(), false );
 
-			// HIGH-006: Set rate limit transient (23 hours).
-			set_transient( 'dhcc_last_email_dispatch', time(), 23 * HOUR_IN_SECONDS );
+			// HIGH-006: remember this run, so its slot is not dispatched twice. Its start, not its
+			// end: a run that began before the slot worked out its weeks before the slot.
+			set_transient( self::COOLDOWN_TRANSIENT, $started, self::COOLDOWN );
 		}
 
 		// A delivered student email proves the site can send mail — ticks the setup checklist's email step (idempotent).
@@ -810,6 +888,70 @@ final class EmailService {
 	}
 
 	/**
+	 * The prompts with the trainer notices moved to the front (D-24), each group in its order.
+	 *
+	 * @param array<int, array<string, mixed>> $prompts Prompt rows.
+	 * @return array<int, array<string, mixed>> Re-indexed.
+	 */
+	public static function notices_first( array $prompts ): array {
+		$notices = self::notices_in( $prompts );
+		$plans   = array_filter( $prompts, static fn( $p ): bool => PromptRepository::TYPE_NOTICE !== PromptRepository::type_of( (array) $p ) );
+		return array_merge( $notices, array_values( $plans ) );
+	}
+
+	/**
+	 * The rendered sections of an email's prompts: one highlighted Notice block holding every
+	 * notice, then one block per other prompt (D-24, D-36).
+	 *
+	 * @param array<int, array<string, mixed>> $prompts       Prompt rows, notices first (notices_first()).
+	 * @param array                            $context       Placeholder context.
+	 * @param int                              $lessons_level Heading level of a prompt's related lessons.
+	 * @param string                           $notice_tag    The Notice heading tag ('h2' | 'h3'); the caller places
+	 *                                                         the block above any session line (D-26).
+	 * @return array{0: string, 1: string[]} [ the Notice block ('' when there is no notice), the other prompts' blocks ].
+	 */
+	private function prompt_sections( array $prompts, array $context, int $lessons_level, string $notice_tag ): array {
+		$notices  = [];
+		$sections = [];
+		foreach ( $prompts as $prompt ) {
+			// The prompt's Subject is its heading (Quick Start); the shared block renderer
+			// prints it exactly as the multi-course and catch-up emails do.
+			$block = EmailSectionRenderer::prompt_block(
+				$this->prompt_service->render_prompt_subject( $prompt, $context ),
+				$this->prompt_service->render_prompt_body( $prompt, $context, $lessons_level )
+			);
+			if ( PromptRepository::TYPE_NOTICE === PromptRepository::type_of( (array) $prompt ) ) {
+				$notices[] = $block;
+			} else {
+				$sections[] = $block;
+			}
+		}
+		return [ EmailSectionRenderer::notice_block( $notices, $notice_tag ), $sections ];
+	}
+
+	/**
+	 * Whether some prompts hold anything besides notices: a session plan, or any non-trainer prompt.
+	 * A notice-only trainer email carries no session line (its recipient may run no session).
+	 *
+	 * @param array<int, array<string, mixed>> $prompts Prompt rows.
+	 */
+	private static function has_plan( array $prompts ): bool {
+		return count( self::notices_in( $prompts ) ) < count( $prompts );
+	}
+
+	/**
+	 * The trainer notices among some prompts (DB v2, D-24), in their order.
+	 *
+	 * @param array<int, array<string, mixed>> $prompts Prompt rows.
+	 * @return array<int, array<string, mixed>> The notices, re-indexed.
+	 */
+	public static function notices_in( array $prompts ): array {
+		return array_values(
+			array_filter( $prompts, static fn( $p ): bool => PromptRepository::TYPE_NOTICE === PromptRepository::type_of( (array) $p ) )
+		);
+	}
+
+	/**
 	 * Who is owed which prompts for one Phase-1 course entry: the per-recipient predicate of the
 	 * weekly dispatch.
 	 *
@@ -817,15 +959,18 @@ final class EmailService {
 	 * preview (DispatchAlertService::dispatch_plan( $at, true ), RF-06), so the preview's "already
 	 * sent for this week" can never drift from what the dispatch will actually send. It is the
 	 * loop's own code moved here unchanged (opt-out checks, rolling personal weeks, the batched
-	 * received-map dedup, eligible_prompts_for()); the loop's order, dedup, 23 h transient and
+	 * received-map dedup, eligible_prompts_for()); the loop's order, dedup, served-slot check and
 	 * retry rows are untouched. Read-only except for priming the rolling enrolment-date cache.
 	 *
 	 * @param array       $entry    Phase-1 course entry (fixed: 'prompts'; rolling: 'all_prompts'; plus course, timeline_id, student_ids, trainer_ids, week).
 	 * @param object|null $dispatch_provider Active LMS provider.
 	 * @param string      $now      Site-local datetime the week is resolved at (Y-m-d H:i:s).
-	 * @return array{owed: list<array{0: string, 1: int, 2: array}>, held: int} `owed`: [ audience, user id, normalised entry ] in dispatch order. `held`: recipients who passed the opt-out and enrolment gates, have prompts for their audience that week, and already hold every one (the weekly loop ignores it; the preview reads it as "already sent").
+	 * @param bool        $apply_route Whether the session route narrows the trainers (D-04). Only the
+	 *                                 admin's manual send passes false (D-13): the route is still
+	 *                                 recorded for the session line, but every given trainer is owed.
+	 * @return array{owed: list<array{0: string, 1: int, 2: array}>, held: int, route: array} `route`: the trainer session route (SessionAllocation::route_for_entry(), D-04). `owed`: [ audience, user id, normalised entry ] in dispatch order. `held`: recipients who passed the opt-out and enrolment gates, have prompts for their audience that week, and already hold every one (the weekly loop ignores it; the preview reads it as "already sent").
 	 */
-	public function owed_prompts_for_entry( array $entry, ?object $dispatch_provider, string $now ): array {
+	public function owed_prompts_for_entry( array $entry, ?object $dispatch_provider, string $now, bool $apply_route = true ): array {
 		$course_id  = $entry['course']->ID;
 		$is_rolling = (bool) $entry['is_rolling'];
 
@@ -868,18 +1013,45 @@ final class EmailService {
 			} else {
 				$student_week = (int) $entry['week'];
 			}
-			$candidates[]                     = [ $uid, $student_week, 'student' ];
+			$candidates[]                     = [ $uid, $student_week, 'student', false ];
 			$weeks_to_uids[ $student_week ][] = $uid;
 		}
+		// D-04: session-linked routing narrows the trainer recipients here, at recipient selection
+		// and outside the pinned loop (the PRIV-L4 precedent). Not session-linked → every trainer.
+		$route                                    = SessionAllocation::route_for_entry( $this->timeline_service, $entry, $dispatch_provider, $now );
+		$route['week']                            = (int) $entry['week'];
+		$this->session_routes[ (int) $course_id ] = $route;
+		$routed                                   = array_flip( $apply_route ? $route['recipients'] : array_map( 'intval', $entry['trainer_ids'] ) );
+		$route['opted_out']                       = [];
+		$route['notice_recipients']               = [];
+		// D-24: the week's notices reach every trainer of the course, routed or not. Routing narrows
+		// the session plans only.
+		$week_has_notice = [] !== self::notices_in(
+			self::prompts_for_week_and_audience( $is_rolling ? $entry['all_prompts'] : $entry['prompts'], (int) $entry['week'], 'trainer' )
+		);
 		foreach ( $entry['trainer_ids'] as $uid ) {
 			// Trainers use the timeline-age week stored in $entry['week'].
 			$uid = (int) $uid;
-			// PRIV-L4: skip a trainer who opted out of the weekly trainer guidance.
+			// PRIV-L4: skip a trainer who opted out of the weekly trainer guidance. It wins over routing,
+			// and over notices: the opt-out covers every weekly trainer email.
 			if ( EmailPrefsAjaxHandler::is_trainer_opted_out( $uid, EmailPrefsAjaxHandler::TRAINER_WEEKLY_GUIDANCE ) ) {
+				if ( isset( $routed[ $uid ] ) || $week_has_notice ) {
+					$route['opted_out'][] = $uid;
+				}
 				continue;
 			}
+			// D-05/D-06: another trainer runs this week's session, and this one only gets their own
+			// session plans, so they are owed the week's notices alone (D-24).
+			$notices_only = ! isset( $routed[ $uid ] );
+			if ( $notices_only && ! $week_has_notice ) {
+				continue;
+			}
+			if ( $notices_only ) {
+				// The digest names the week's notice-only recipients (D-28), as it names the routed ones.
+				$route['notice_recipients'][] = $uid;
+			}
 			$trainer_week                     = (int) $entry['week'];
-			$candidates[]                     = [ $uid, $trainer_week, 'trainer' ];
+			$candidates[]                     = [ $uid, $trainer_week, 'trainer', $notices_only ];
 			$weeks_to_uids[ $trainer_week ][] = $uid;
 		}
 
@@ -904,12 +1076,13 @@ final class EmailService {
 		$owed = [];
 		$held = 0;
 		$pool = $is_rolling ? $entry['all_prompts'] : $entry['prompts'];
-		foreach ( $candidates as list( $uid, $week, $audience ) ) {
-			$eligible = $this->eligible_prompts_for( $entry, $week, $audience, $uid, $received );
+		foreach ( $candidates as list( $uid, $week, $audience, $notices_only ) ) {
+			$eligible = $this->eligible_prompts_for( $entry, $week, $audience, $uid, $received, $notices_only );
 			if ( null === $eligible ) {
 				// Nothing owed: either they already hold every prompt of their week, or their
 				// audience has no prompt that week at all. Only the first is "already sent".
-				if ( ! empty( self::prompts_for_week_and_audience( $pool, $week, $audience ) ) ) {
+				$week_prompts = self::prompts_for_week_and_audience( $pool, $week, $audience );
+				if ( ! empty( $notices_only ? self::notices_in( $week_prompts ) : $week_prompts ) ) {
 					++$held;
 				}
 				continue;
@@ -917,10 +1090,328 @@ final class EmailService {
 			$owed[] = [ $audience, $uid, $eligible ];
 		}
 
+		// The admin lines (D-04, D-28) name who is actually owed the trainer guidance, after the
+		// opt-out and the dedup, never the routed list alone: the session-plan recipients, and
+		// separately the trainers owed the week's notices only.
+		$route['owed_trainers'] = [];
+		$route['notice_only']   = [];
+		foreach ( $owed as list( $audience, $uid, $eligible ) ) {
+			if ( 'trainer' === $audience ) {
+				$route[ empty( $eligible['notices_only'] ) ? 'owed_trainers' : 'notice_only' ][] = (int) $uid;
+			}
+		}
+		$this->session_routes[ (int) $course_id ] = $route;
+
 		return [
-			'owed' => $owed,
-			'held' => $held,
+			'owed'  => $owed,
+			'held'  => $held,
+			'route' => $route,
 		];
+	}
+
+	/**
+	 * The daily session-plan pass (D-12): after this week's weekly dispatch has completed, send
+	 * the week's trainer guidance to a trainer on "only my sessions" who has since been allocated
+	 * to one of its sessions.
+	 *
+	 * It runs only with Training Hub's allocation and a mode other than `all_weeks`, on fixed
+	 * session-linked timelines, for the week the last dispatch sent while it is still the current
+	 * week. It uses the weekly owed rule (routing, the opt-out, the per-prompt ledger dedup), and
+	 * sends only to the trainers that rule narrows, so a trainer on every week gets exactly the
+	 * mail the weekly dispatch gave them. Rows are `kind=weekly`, so a second run owes nothing.
+	 * It holds the weekly dispatch's in-flight lock, so it never overlaps a dispatch.
+	 *
+	 * @param string|null $now Site-local datetime (Y-m-d H:i:s); defaults to now.
+	 * @return array{sent: int, failed: int, skipped: string} `skipped`: why nothing ran ('' when it ran).
+	 */
+	public function dispatch_session_plans( ?string $now = null ): array {
+		$result = [
+			'sent'    => 0,
+			'failed'  => 0,
+			'skipped' => '',
+		];
+		$mode   = SessionAllocation::mode();
+		if ( ! SessionAllocation::is_available() || SessionAllocation::MODE_ALL_WEEKS === $mode ) {
+			$result['skipped'] = 'all_weeks';
+			return $result;
+		}
+
+		$now        = $now ?? current_time( 'mysql' );
+		$occurrence = CronScheduler::previous_occurrence(
+			new \DateTimeImmutable( $now, wp_timezone() ),
+			CronScheduler::get_dispatch_day(),
+			CronScheduler::get_dispatch_time()
+		);
+		// The week's dispatch completed at or after its slot. A manual run before the slot does not
+		// count: the scheduled run no longer stands down for it (slot_served_at()).
+		$completed = DispatchAlertService::last_completed();
+		if ( $completed < $occurrence->getTimestamp() ) {
+			// A slot older than the current schedule never ran: the day or time was changed after it
+			// (the watchdog exempts it too). Judge by the run that did complete; the per-class week
+			// check below drops a class that run was not for.
+			$slot_is_real = $occurrence->getTimestamp() >= (int) get_option( CronScheduler::OPTION_SCHEDULE_ANCHORED_AT, 0 );
+			if ( $slot_is_real || $completed <= 0 ) {
+				$result['skipped'] = 'not_dispatched';
+				return $result;
+			}
+			$occurrence = ( new \DateTimeImmutable( '@' . $completed ) )->setTimezone( wp_timezone() );
+		}
+
+		$token = self::acquire_dispatch_lock();
+		if ( null === $token ) {
+			$result['skipped'] = 'running';
+			return $result;
+		}
+
+		try {
+			$dispatched_at = $occurrence->format( 'Y-m-d H:i:s' );
+			$provider      = Providers\LmsProviderRegistry::active();
+			foreach ( $this->get_guidance_courses() as $course ) {
+				$entry = $this->trainer_entry_for( $course, $now );
+				if ( ! is_array( $entry ) || $entry['is_rolling'] ) {
+					continue;
+				}
+				// The week the slot sent, still current, and not held for a break at the slot.
+				if ( $this->timeline_service->calculate_week_number( $entry['timeline'], $dispatched_at ) !== (int) $entry['week']
+					|| null === $this->trainer_entry_for( $course, $dispatched_at ) ) {
+					continue;
+				}
+
+				$owed = $this->owed_prompts_for_entry( $entry, $provider, $now );
+				if ( empty( $owed['route']['linked'] ) ) {
+					continue;
+				}
+				foreach ( $owed['owed'] as list( $audience, $uid, $eligible ) ) {
+					// D-34: the daily pass owes session plans. A trainer owed only notices got them in the
+					// weekly dispatch, so the pass never sends a notices-only email.
+					if ( 'trainer' !== $audience || ! empty( $eligible['notices_only'] ) || ! SessionAllocation::wants_own_sessions_only( (int) $uid, (int) $course->ID, $mode ) ) {
+						continue;
+					}
+					$outcome = $this->send_trainer_plan( (int) $uid, $eligible );
+					if ( null !== $outcome ) {
+						++$result[ $outcome ? 'sent' : 'failed' ];
+					}
+				}
+			}
+		} finally {
+			self::release_dispatch_lock( $token );
+		}
+
+		Logger::log_info( 'dispatch_session_plans completed', $result );
+		return $result;
+	}
+
+	/**
+	 * Send one trainer this week's trainer guidance for one course now (D-13): the admin's
+	 * manual send. It bypasses the session routing and honours the weekly-guidance opt-out and
+	 * the per-prompt ledger, so a second send of the same week owes nothing and writes no row.
+	 * The caller checks the capability, the nonce and that the trainer teaches the course.
+	 *
+	 * @param int $course_id  Course id.
+	 * @param int $trainer_id A trainer of that course.
+	 * @return array{status: string} `sent`, `failed`, `already` (holds every prompt), `opted_out`,
+	 *         `none` (nothing is being sent for this course this week), `claimed` (an extension's
+	 *         suppress_dispatch filter took the send) or `running` (a dispatch holds the lock).
+	 */
+	public function send_session_plan_now( int $course_id, int $trainer_id ): array {
+		if ( EmailPrefsAjaxHandler::is_trainer_opted_out( $trainer_id, EmailPrefsAjaxHandler::TRAINER_WEEKLY_GUIDANCE ) ) {
+			return [ 'status' => 'opted_out' ];
+		}
+		$course = null;
+		foreach ( $this->get_guidance_courses() as $candidate ) {
+			if ( (int) $candidate->ID === $course_id ) {
+				$course = $candidate;
+				break;
+			}
+		}
+		$now   = current_time( 'mysql' );
+		$entry = null !== $course ? $this->trainer_entry_for( $course, $now ) : null;
+		if ( ! is_array( $entry ) ) {
+			return [ 'status' => 'none' ];
+		}
+		$entry['trainer_ids'] = [ $trainer_id ];
+
+		$token = self::acquire_dispatch_lock();
+		if ( null === $token ) {
+			return [ 'status' => 'running' ];
+		}
+		try {
+			$owed = $this->owed_prompts_for_entry( $entry, Providers\LmsProviderRegistry::active(), $now, false );
+			if ( empty( $owed['owed'] ) ) {
+				return [ 'status' => $owed['held'] > 0 ? 'already' : 'none' ];
+			}
+			// The session line names the trainer's own session; a trainer sent the plan without one gets none.
+			if ( empty( SessionAllocation::sessions_for( $owed['route']['sessions'] ?? [], $trainer_id ) ) ) {
+				unset( $this->session_routes[ $course_id ] );
+			}
+			$outcome = $this->send_trainer_plan( $trainer_id, $owed['owed'][0][2] );
+		} finally {
+			self::release_dispatch_lock( $token );
+		}
+
+		if ( null === $outcome ) {
+			return [ 'status' => 'claimed' ];
+		}
+		return [ 'status' => $outcome ? 'sent' : 'failed' ];
+	}
+
+	/**
+	 * Send one trainer prompt now to the named trainers of its course (1.1.0, S3b Send now): a
+	 * prompt moved into a week that already went out. The caller (SendNowService) has narrowed the
+	 * trainers to the course's, not opted out of the weekly trainer guidance, without the prompt.
+	 * Each send goes through send_trainer_plan(): the suppress_dispatch filter, the real send result,
+	 * and the ledger (`kind=weekly`, in the prompt's week; a failed send is recorded `failed` by
+	 * send_guidance_email_batch(), so the retry sends it). Held under the dispatch lock, as the
+	 * manual session-plan send is, so it never overlaps a weekly run.
+	 *
+	 * @param array $prompt      Prompt row (trainer or both audience).
+	 * @param int   $course_id   Its course.
+	 * @param int[] $trainer_ids Trainers to send it to.
+	 * @return array{sent:int, failed:int}|null Counts, or null when a dispatch holds the lock or the
+	 *         course is gone.
+	 */
+	public function send_prompt_to_trainers_now( array $prompt, int $course_id, array $trainer_ids ): ?array {
+		$course = CourseRef::resolve( $course_id );
+		if ( null === $course ) {
+			return null;
+		}
+		$token = self::acquire_dispatch_lock();
+		if ( null === $token ) {
+			return null;
+		}
+		$result = [
+			'sent'   => 0,
+			'failed' => 0,
+		];
+		try {
+			// Who still lacks it is read again under the lock: a second Send now that waited for the
+			// first one's lock owes nothing to the trainers the first one reached.
+			// The week's other trainer prompts are read too: a trainer who holds one of them gets the
+			// prompt framed as a top-up (D-41).
+			$week      = (int) $prompt['week_number'];
+			$week_pool = [ (int) $prompt['id'] => $prompt ];
+			foreach ( self::prompts_for_week_and_audience( $this->prompt_service->get_prompts_for_timeline_week( (int) $prompt['timeline_id'], $week ), $week, 'trainer' ) as $other ) {
+				$week_pool[ (int) $other['id'] ] = $other;
+			}
+			$trainer_ids = array_values( array_unique( array_map( 'intval', $trainer_ids ) ) );
+			$received    = [] === $trainer_ids ? [] : ( new EmailTrackingRepository() )->get_received_prompts_map( $course_id, $week, array_values( $week_pool ), $trainer_ids );
+			$trainer_ids = array_values( array_filter( $trainer_ids, static fn( int $uid ): bool => empty( $received[ $uid ][ (int) $prompt['id'] ] ) ) );
+			$eligible    = [
+				'course'      => $course,
+				'timeline_id' => (int) $prompt['timeline_id'],
+				'prompts'     => [ $prompt ],
+				'week'        => $week,
+			];
+			foreach ( $trainer_ids as $trainer_id ) {
+				$outcome = $this->send_trainer_plan( $trainer_id, $eligible + [ 'top_up' => ! empty( $received[ $trainer_id ] ) ] );
+				if ( null !== $outcome ) {
+					++$result[ $outcome ? 'sent' : 'failed' ];
+				}
+			}
+		} finally {
+			self::release_dispatch_lock( $token );
+		}
+		return $result;
+	}
+
+	/**
+	 * One course's trainer entry for the session-plan sends, built as the weekly dispatch's
+	 * Phase 1 builds it: the active timeline, not paused, not in a break at $at, week 1 or later,
+	 * with that week's prompts (all of them for a rolling timeline).
+	 *
+	 * @param CourseRef $course Course.
+	 * @param string    $at     Site-local datetime (Y-m-d H:i:s).
+	 * @return array|null The entry, with no students; null when the course sends nothing at $at.
+	 */
+	private function trainer_entry_for( CourseRef $course, string $at ): ?array {
+		$resolution = $this->timeline_service->resolve_display_timelines( [ (int) $course->ID ], $at )[ (int) $course->ID ] ?? null;
+		if ( null === $resolution || 'active' !== $resolution['status'] ) {
+			return null;
+		}
+		$timeline = $resolution['timeline'];
+		$meta     = json_decode( $timeline['meta'] ?? '{}', true );
+		if ( ! empty( $meta['email_paused'] ) ) {
+			return null;
+		}
+		$day = substr( $at, 0, 10 );
+		foreach ( TimelineService::break_periods( $timeline ) as $break ) {
+			if ( ! empty( $break['start_date'] ) && ! empty( $break['end_date'] ) && $day >= $break['start_date'] && $day <= $break['end_date'] ) {
+				return null;
+			}
+		}
+		$week = $this->timeline_service->calculate_week_number( $timeline, $at );
+		if ( $week < 1 ) {
+			return null;
+		}
+
+		$entry = [
+			'course'      => $course,
+			'timeline_id' => (int) $timeline['id'],
+			'timeline'    => $timeline,
+			'is_rolling'  => TimelineService::is_rolling( $timeline ),
+			'week'        => $week,
+			'student_ids' => [],
+			'trainer_ids' => $this->get_users_for_course( (int) $course->ID, 'trainer' ),
+		];
+		if ( $entry['is_rolling'] ) {
+			$entry['all_prompts'] = $this->prompt_service->get_all_prompts_for_timeline( (int) $timeline['id'] );
+		} else {
+			$entry['prompts'] = $this->prompt_service->get_prompts_for_timeline_week( (int) $timeline['id'], $week );
+		}
+		return $entry;
+	}
+
+	/**
+	 * Send one trainer one course's owed trainer guidance and record it in the ledger
+	 * (`kind=weekly`), gated on the real send result as the weekly loop gates it.
+	 *
+	 * The suppress_dispatch context is the weekly single-course one: to an extension this is the
+	 * week's trainer email, sent later.
+	 *
+	 * @param int   $trainer_id Trainer.
+	 * @param array $eligible   Normalised entry from owed_prompts_for_entry().
+	 * @return bool|null The send result; null when the trainer is gone or an extension claimed the send.
+	 */
+	private function send_trainer_plan( int $trainer_id, array $eligible ): ?bool {
+		$user = UserBatchLoader::load_users_minimal( [ $trainer_id ] )[ $trainer_id ] ?? null;
+		if ( null === $user ) {
+			return null;
+		}
+		$monday = ( new \DateTime( current_time( 'Y-m-d' ) ) )->modify( 'monday this week' );
+		if ( $this->is_dispatch_suppressed(
+			[
+				'dispatch_type' => 'weekly',
+				'student_id'    => $trainer_id,
+				'course_id'     => (int) $eligible['course']->ID,
+				'week_start'    => $monday->format( 'Y-m-d' ),
+				'week_end'      => ( clone $monday )->modify( '+6 days' )->format( 'Y-m-d' ),
+				'audience'      => 'trainer',
+			]
+		) ) {
+			return null;
+		}
+		$sent = $this->send_guidance_email_batch( $user, $eligible['course'], (int) $eligible['timeline_id'], $eligible['prompts'], (int) $eligible['week'], 'trainer', ! empty( $eligible['top_up'] ) );
+		if ( $sent ) {
+			$this->email_tracking_service->record_sent_prompts( (int) $eligible['course']->ID, (int) $eligible['timeline_id'], (int) $eligible['week'], $trainer_id, $eligible['prompts'] );
+		}
+		return $sent;
+	}
+
+	/**
+	 * The session line of a trainer's weekly email for one course week (D-15), from the route
+	 * Pass 1 recorded; '' when that week is not session-linked or no route was recorded for it.
+	 *
+	 * @param int $course_id Course id.
+	 * @param int $week      The week being sent.
+	 * @param int $user_id   The trainer.
+	 * @return string Plain text, unescaped.
+	 */
+	private function session_line_for( int $course_id, int $week, int $user_id ): string {
+		$route = $this->session_routes[ $course_id ] ?? null;
+		if ( null === $route || $week !== $route['week'] ) {
+			return '';
+		}
+		return SessionAllocation::header_text( $route, $user_id );
 	}
 
 	/**
@@ -937,9 +1428,10 @@ final class EmailService {
 	 * @param string                          $audience 'student' or 'trainer'.
 	 * @param int                             $uid      User id.
 	 * @param array<string, array<int, bool>> $received "week:uid" => set of prompt IDs already received (batched per course/week, PERF-3).
-	 * @return array|null Normalized entry [course, timeline_id, week, prompts] or null to skip.
+	 * @param bool                            $notices_only A trainer the session routing leaves out: owed the week's notices only (D-24).
+	 * @return array|null Normalized entry [course, timeline_id, week, prompts, notices_only, top_up] or null to skip.
 	 */
-	private function eligible_prompts_for( array $entry, int $week, string $audience, int $uid, array $received ): ?array {
+	private function eligible_prompts_for( array $entry, int $week, string $audience, int $uid, array $received, bool $notices_only = false ): ?array {
 		// Per-user, PER-PROMPT dedup (DB v6 content identity) — prevents duplicate
 		// sends when the cron re-fires or a catch-up already delivered, while still
 		// sending prompts ADDED to a week after its original dispatch (previously an
@@ -959,15 +1451,29 @@ final class EmailService {
 				static fn( $p ) => ! isset( $got[ (int) $p['id'] ] )
 			)
 		);
+		if ( $notices_only ) {
+			$prompts = self::notices_in( $prompts );
+		}
 		if ( empty( $prompts ) ) {
 			return null;
 		}
 
+		// D-41: a top-up when the user already holds a prompt of this week for this audience.
+		$top_up = false;
+		foreach ( self::prompts_for_week_and_audience( $pool, $week, $audience ) as $p ) {
+			if ( isset( $got[ (int) $p['id'] ] ) ) {
+				$top_up = true;
+				break;
+			}
+		}
+
 		return [
-			'course'      => $entry['course'],
-			'timeline_id' => $entry['timeline_id'],
-			'week'        => $week,
-			'prompts'     => $prompts,
+			'course'       => $entry['course'],
+			'timeline_id'  => $entry['timeline_id'],
+			'week'         => $week,
+			'prompts'      => $prompts,
+			'notices_only' => $notices_only,
+			'top_up'       => $top_up,
 		];
 	}
 
@@ -1005,21 +1511,26 @@ final class EmailService {
 			// canonical single source rather than a hand-rolled partial context.
 			$context = PlaceholderHelper::build_context( $user, $course, $week );
 
-			$prompt_blocks = [];
-
-			foreach ( $audience_prompts as $prompt ) {
-				$prompt_blocks[] = EmailSectionRenderer::prompt_block(
-					$this->prompt_service->render_prompt_subject( $prompt, $context ),
-					$this->prompt_service->render_prompt_body( $prompt, $context, EmailSectionRenderer::COURSE_SECTION_LESSONS_LEVEL )
-				);
-			}
+			// D-24/D-26: a trainer's notices lead the course section, in one highlighted Notice block
+			// above the session line; a notice-only section has no session line.
+			list( $notice_block, $prompt_blocks ) = $this->prompt_sections( self::notices_first( $audience_prompts ), $context, EmailSectionRenderer::COURSE_SECTION_LESSONS_LEVEL, 'h3' );
+			$session_line                         = 'trainer' === $audience && self::has_plan( $audience_prompts )
+				? EmailSectionRenderer::session_line( $this->session_line_for( (int) $course->ID, (int) $week, (int) $user->ID ) )
+				: '';
 
 			// A student is linked to the student guidance page; a trainer to the Trainer Editor, when its
 			// page is set and viewable (never to the student page: R3-08, R-23).
 			$view_url         = 'student' === $audience
 				? GuidanceLink::for_course_week( (int) $course->ID, (int) $week )
 				: GuidanceLink::for_trainer_week( (int) $course->ID, (int) $week );
-			$email_sections[] = EmailSectionRenderer::course_section( $course->post_title, $week, $prompt_blocks, $view_url, 'student' === $audience ? '' : EmailSectionRenderer::trainer_link_label() );
+			$email_sections[] = EmailSectionRenderer::course_section(
+				$course->post_title,
+				$week,
+				$prompt_blocks,
+				$view_url,
+				'student' === $audience ? '' : EmailSectionRenderer::trainer_link_label(),
+				( ! empty( $entry['top_up'] ) ? EmailSectionRenderer::top_up_line( (int) $week ) : '' ) . $notice_block . $session_line
+			);
 		}
 
 		if ( empty( $email_sections ) ) {
@@ -1201,7 +1712,7 @@ final class EmailService {
 	 *              record_sent call on this, or they erase the failure row written
 	 *              below (the R-17 upsert converges failed → sent).
 	 */
-	private function send_guidance_email_batch( object $user, CourseRef $course, int $timeline_id, array $prompts, int $week, string $audience ): bool {
+	private function send_guidance_email_batch( object $user, CourseRef $course, int $timeline_id, array $prompts, int $week, string $audience, bool $top_up = false ): bool {
 		if ( empty( $prompts ) ) {
 			return false;
 		}
@@ -1215,8 +1726,12 @@ final class EmailService {
 			[ 'greeting_name' => PlaceholderHelper::resolve_greeting_name( $user ) ]
 		);
 
-		$subject = $this->build_subject( $course, $week, $audience, $context );
-		$body    = $this->build_body( $prompts, $context, $course, $week, $audience );
+		// D-15: a session-linked trainer week opens with its session line; a notice-only email has none.
+		$session_line = 'trainer' === $audience && self::has_plan( $prompts ) ? $this->session_line_for( (int) $course->ID, $week, (int) $user->ID ) : '';
+
+		// D-41: a top-up opens with one line saying so, and gets its own default subject.
+		$subject = $this->build_subject( $course, $week, $audience, $context, $top_up );
+		$body    = $this->build_body( $prompts, $context, $course, $week, $audience, $top_up ? EmailSectionRenderer::top_up_line( $week ) : '', EmailSectionRenderer::session_line( $session_line ) );
 		$headers = [ 'Content-Type: text/html; charset=UTF-8' ];
 
 		$sent = $this->send_with_plaintext_fallback( $user->user_email, $subject, $body, $headers );
@@ -1230,7 +1745,7 @@ final class EmailService {
 				$week,
 				$user->ID,
 				$prompts,
-				'wp_mail returned false'
+				self::failure_reason( 'wp_mail returned false' )
 			);
 		}
 
@@ -1247,12 +1762,22 @@ final class EmailService {
 	 * @param int       $week Week.
 	 * @param string    $audience Audience.
 	 * @param array     $context Context.
+	 * @param bool      $top_up  D-41: the user already received part of this week. With no saved
+	 *                           subject the default becomes "More guidance for {course_name}"; a saved
+	 *                           subject is kept as it is.
 	 */
-	public function build_subject( CourseRef $course, int $week, string $audience, array $context = [] ): string {
+	public function build_subject( CourseRef $course, int $week, string $audience, array $context = [], bool $top_up = false ): string {
 		// One source for the subject default (the Settings field shows the same string): an
 		// absent or blank saved subject falls back to SettingsService::default_email_subject().
 		$custom_subject = (string) get_option( 'dhcc_email_subject', '' );
-		$default        = '' !== trim( $custom_subject ) ? $custom_subject : SettingsService::default_email_subject();
+		if ( '' !== trim( $custom_subject ) ) {
+			$default = $custom_subject;
+		} elseif ( $top_up ) {
+			/* translators: {course_name} is a placeholder: keep it as it is */
+			$default = __( 'More guidance for {course_name}', 'dantian-course-cadence' );
+		} else {
+			$default = SettingsService::default_email_subject();
+		}
 
 		$subject = apply_filters( "dantian_course_cadence_{$audience}_email_subject", $default, $course, $week );
 
@@ -1277,22 +1802,25 @@ final class EmailService {
 	 * @param int       $week Week.
 	 * @param string    $audience Audience.
 	 * @param string    $notice_html Optional notice HTML placed at the top of the body, after any
-	 *                               Email Template is applied so a template cannot drop it. Only the
-	 *                               test email passes one; the weekly send and the retry leave it ''.
+	 *                               Email Template is applied so a template cannot drop it. The test
+	 *                               email passes its banner; the weekly send passes its top-up line
+	 *                               (D-41) when the user already holds part of the week; the retry leaves it ''.
+	 * @param string    $session_html Optional session line (D-15), placed below the Notice block and
+	 *                                above the plan (D-26); the weekly trainer send passes it.
 	 */
-	public function build_body( array $prompts, array $context, CourseRef $course, int $week, string $audience, string $notice_html = '' ): string {
-		$sections = [];
-		foreach ( $prompts as $prompt ) {
-			// The prompt's Subject is its heading (Quick Start); the shared block renderer
-			// prints it exactly as the multi-course and catch-up emails do.
-			$sections[] = EmailSectionRenderer::prompt_block(
-				$this->prompt_service->render_prompt_subject( $prompt, $context ),
-				$this->prompt_service->render_prompt_body( $prompt, $context, 2 )
-			);
-		}
+	public function build_body( array $prompts, array $context, CourseRef $course, int $week, string $audience, string $notice_html = '', string $session_html = '' ): string {
+		// D-24/D-26: a trainer's notices come first, together in one highlighted Notice block above
+		// the session line and the plan. The body filter sees the plan only.
+		$prompts                         = self::notices_first( $prompts );
+		list( $notice_block, $sections ) = $this->prompt_sections( $prompts, $context, 2, 'h2' );
 
 		$sections_html = implode( "\n\n<hr style=\"border:0;border-top:1px solid #E0E2EA;margin:30px 0;\" />\n\n", $sections );
 		$sections_html = apply_filters( "dantian_course_cadence_{$audience}_email_body", $sections_html, $course, $week, $prompts );
+
+		// The Notice block and the session line lead the plan, below the greeting and intro: an
+		// Email Template gets them at its {prompts} anchor, so they never sit above "Hello {first_name}".
+		// A template without the anchor keeps them at the top of the body, so it cannot drop them.
+		$lead = $notice_block . $session_html;
 
 		// R-1: a saved "Email Template" (Settings → Emails) owns the body content region,
 		// with the {prompts} anchor expanded to the rendered sections. An empty template
@@ -1313,9 +1841,12 @@ final class EmailService {
 					'week_number' => $context['week_number'] ?? (string) $week,
 				]
 			);
-			$body_html   = PlaceholderHelper::apply_template( $custom_template, $sections_html, $tpl_context );
+			$lead_inside = '' !== $lead && false !== strpos( $custom_template, '{prompts}' );
+			$body_html   = PlaceholderHelper::apply_template( $custom_template, ( $lead_inside ? $lead : '' ) . $sections_html, $tpl_context );
+			$lead        = $lead_inside ? '' : $lead;
 		} else {
-			$body_html    = $sections_html;
+			$body_html    = $lead . $sections_html;
+			$lead         = '';
 			$custom_intro = get_option( 'dhcc_email_intro', '' );
 			$intro_text   = '' !== trim( wp_strip_all_tags( $custom_intro ) )
 				? $custom_intro
@@ -1326,10 +1857,9 @@ final class EmailService {
 			}
 		}
 
-		// The notice sits above the template/intro composition (test emails only; '' leaves the body as it was).
-		if ( '' !== $notice_html ) {
-			$body_html = $notice_html . $body_html;
-		}
+		// Top to bottom: the test banner, then the template/intro composition, whose plan the Notice
+		// block and session line lead ($lead is left over only for a template without {prompts}).
+		$body_html = $notice_html . $lead . $body_html;
 
 		$heading = sprintf(
 			/* translators: %1$s: week number, %2$s: course name */
@@ -1435,6 +1965,17 @@ final class EmailService {
 	}
 
 	/**
+	 * Why the last send failed: the mail system's own message, or the given note when it gave none.
+	 * Recorded on the failed row, where the repository masks the recipient's name and addresses.
+	 *
+	 * @param string $otherwise Internal note naming the send path.
+	 * @return string
+	 */
+	public static function failure_reason( string $otherwise ): string {
+		return '' !== self::$last_mail_error ? self::$last_mail_error : $otherwise;
+	}
+
+	/**
 	 * Send email with automatic plain-text fallback.
 	 *
 	 * Hooks into PHPMailer to set AltBody with a plain-text version
@@ -1457,9 +1998,17 @@ final class EmailService {
 			$phpmailer->AltBody = $plain_text; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer's property name.
 		};
 
+		// M6: wp_mail() only answers false; why is in this action, fired before it returns.
+		self::$last_mail_error = '';
+		$keep_error            = static function ( $error ): void {
+			self::$last_mail_error = is_wp_error( $error ) ? trim( $error->get_error_message() ) : '';
+		};
+
+		add_action( 'wp_mail_failed', $keep_error );
 		add_action( 'phpmailer_init', $set_alt_body, 10, 1 );
 		$result = wp_mail( $to, sanitize_text_field( $subject ), $body, $headers );
 		remove_action( 'phpmailer_init', $set_alt_body, 10 );
+		remove_action( 'wp_mail_failed', $keep_error );
 
 		return $result;
 	}
@@ -1639,16 +2188,19 @@ final class EmailService {
 				'week_number'  => (string) $week,
 			];
 
-			$prompt_blocks = [];
-
-			foreach ( $trainer_prompts as $prompt ) {
-				$prompt_blocks[] = EmailSectionRenderer::prompt_block(
-					$this->prompt_service->render_prompt_subject( $prompt, $context ),
-					$this->prompt_service->render_prompt_body( $prompt, $context, EmailSectionRenderer::COURSE_SECTION_LESSONS_LEVEL )
-				);
+			// D-24: the digest shows the week as the trainers see it, the Notice block first.
+			list( $notice_block, $prompt_blocks ) = $this->prompt_sections( self::notices_first( $trainer_prompts ), $context, EmailSectionRenderer::COURSE_SECTION_LESSONS_LEVEL, 'h3' );
+			if ( '' !== $notice_block ) {
+				array_unshift( $prompt_blocks, $notice_block );
 			}
 
-			$email_sections[] = EmailSectionRenderer::course_section( $course->post_title, $week, $prompt_blocks );
+			// D-04/D-14: who the trainer guidance went to, and any plan that arrives after its session.
+			$route   = $this->session_routes[ (int) $course->ID ] ?? null;
+			$routing = null !== $route && (int) $week === $route['week']
+				? EmailSectionRenderer::routing_note( SessionAllocation::admin_lines( $route, count( $entry['trainer_ids'] ), false ) )
+				: '';
+
+			$email_sections[] = EmailSectionRenderer::course_section( $course->post_title, $week, $prompt_blocks, '', '', $routing );
 		}
 
 		$courses_sent  = count( $delivered_ids );
@@ -1665,6 +2217,12 @@ final class EmailService {
 
 		$body_html  = $summary;
 		$body_html .= self::behind_totals_html( $totals, 'h2' );
+		// D-35s: prompts moved into a week already sent, waiting for Send now on the Overview.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SendNowPanel.php';
+		$body_html .= SendNowPanel::digest_html( 'h2' );
+		// S2 (D-18): linked prompts whose session moved or is gone.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionFlagPanel.php';
+		$body_html .= SessionFlagPanel::digest_html( 'h2' );
 
 		if ( ! empty( $email_sections ) ) {
 			$body_html .= wpautop(

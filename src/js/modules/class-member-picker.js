@@ -16,7 +16,7 @@
  */
 
 import { announce, ensureLiveRegions } from 'dhcc-dom';
-import { createLatestGate } from 'dhcc-api';
+import { createLatestGate, isExpiredRestNonce } from 'dhcc-api';
 
 const SELECTOR = '.dcc-member-picker';
 const MIN_TERM = 2;
@@ -67,6 +67,7 @@ function init( container ) {
 		added: container.dataset.i18nAdded || '',
 		removed: container.dataset.i18nRemoved || '',
 		searchError: container.dataset.i18nSearcherror || '',
+		sessionExpired: container.dataset.i18nSessionexpired || '',
 		noSelection: container.dataset.i18nNoselection || '',
 	};
 
@@ -307,8 +308,12 @@ function init( container ) {
 				return;
 			}
 			if ( ! res.ok ) {
+				const body = await res.json().catch( () => null );
+				if ( ! ticket.isLatest() ) {
+					return;
+				}
 				closeResults();
-				showError( i18n.searchError );
+				showError( ( isExpiredRestNonce( body ) && i18n.sessionExpired ) || i18n.searchError );
 				return;
 			}
 			const data = await res.json();

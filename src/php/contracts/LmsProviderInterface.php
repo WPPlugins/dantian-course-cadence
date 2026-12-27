@@ -84,6 +84,10 @@ interface LmsProviderInterface {
 	 * - `item_weeks_sent`       "Class-Weeks Sent" — delivery metric label.
 	 * - `item_weeks_sent_help`  Plain-language definition of `item_weeks_sent`.
 	 * - `no_students`           "No enrolled students found for this class."
+	 * - `enrol_help`            Where students are enrolled; follows `no_students` when this plugin has no members screen to link to.
+	 * - `item_unavailable`     "The class you opened is not available here. …" — shown in the workspace when a link names a class it does not list, or the selected one leaves the list (archived, deleted, unpublished).
+	 * - `loading_items`        "Loading classes…" — the workspace while its class list loads.
+	 * - `load_failed`          "Could not load classes." — leads the workspace's message when that list fails to load.
 	 * - `all_opted_out`        "Every student enrolled in this class has opted out of guidance emails, so student guidance has no recipients; trainer prompts still go out." — shown when students are enrolled but none receive the email.
 	 * - `test_single`           "Test Single Class" — test-send section heading.
 	 * - `test_single_help`      "Send a test email for a specific class and student."
@@ -95,7 +99,6 @@ interface LmsProviderInterface {
 	 *
 	 * Student- and trainer-facing copy (shortcodes) and guidance emails:
 	 * - `search_label`          "Search guidance up to this week across all classes" — search field label.
-	 * - `search_placeholder`    "Search guidance up to this week across all classes…" — search placeholder.
 	 * - `not_enrolled`          "You are not enrolled in this class."
 	 * - `not_enrolled_any`      "You are not enrolled in any classes. If you expected to see guidance here, contact your trainer."
 	 * - `admin_preview_intro`   Administrator with no enrolments on the student page: intro of the read-only "Preview as" picker.

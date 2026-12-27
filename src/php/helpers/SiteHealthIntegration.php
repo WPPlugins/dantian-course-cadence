@@ -176,8 +176,12 @@ final class SiteHealthIntegration {
 				'<p>%s</p>',
 				$next_run
 					? sprintf(
-						/* translators: %s: next run date */
-						esc_html__( 'The weekly email dispatch is scheduled. Next run: %s.', 'dantian-course-cadence' ),
+						// An overdue event keeps its past time until WP-Cron starts it: never "next".
+						$next_run <= time()
+							/* translators: %s: date and time the run was due */
+							? esc_html__( 'The weekly email dispatch is scheduled. Due since %s: it starts the next time WordPress runs its scheduled tasks.', 'dantian-course-cadence' )
+							/* translators: %s: next run date */
+							: esc_html__( 'The weekly email dispatch is scheduled. Next run: %s.', 'dantian-course-cadence' ),
 						esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_run ) )
 					)
 					: esc_html__( 'The weekly email dispatch cron event is scheduled.', 'dantian-course-cadence' )

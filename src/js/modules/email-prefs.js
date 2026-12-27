@@ -1,71 +1,52 @@
 /**
  * Email Preferences Module
  *
- * Handles the per-course email opt-in / opt-out toggle checkboxes, and a
- * trainer's per-kind trainer email toggles, rendered by the [dhcc_email_prefs]
- * shortcode.
+ * Handles the per-course email opt-in / opt-out toggle checkboxes, a
+ * trainer's per-kind trainer email toggles, and a trainer's per-course
+ * session choice, rendered by the [dhcc_email_prefs] shortcode.
  *
  * @module email-prefs
  * @since 1.0.0
  */
 
 import { frontendConfig, getAjaxUrl } from 'dhcc-config';
+import { isSessionExpiredReply } from 'dhcc-api';
 
 /**
- * Set a badge element inside a status container using DOM APIs.
+ * Why a preference was not saved, in words the reader can act on.
  *
- * @param {HTMLElement} statusEl   - The status container element
- * @param {string}      badgeClass - The modifier class for the badge (e.g. 'dcc-badge--pending')
- * @param {string}      text       - The text content to display
+ * @param {*}      [reply]  - Parsed admin-ajax reply, when one arrived.
+ * @param {number} [status] - Its HTTP status.
+ * @return {string} Message
  */
-const setBadge = (statusEl, badgeClass, text) => {
-	const span = document.createElement('span');
-	span.className = `dcc-badge dcc-badge--small ${badgeClass}`;
-	span.textContent = text;
-	while (statusEl.firstChild) {
-		statusEl.removeChild(statusEl.firstChild);
-	}
-	statusEl.appendChild(span);
-};
+const saveFailedText = (reply = null, status = 0) =>
+	null !== reply && 'object' !== typeof reply && isSessionExpiredReply(reply, status)
+		? frontendConfig.get(
+				'sessionExpiredMessage',
+				'Your session has expired. Reload the page and try again.'
+			)
+		: frontendConfig.getPath(
+				'i18n.saveFailed',
+				'Could not save. Please try again.'
+			);
 
 /**
- * Set the settled subscription badge for a course: the active "Subscribed"
- * badge when opted in, the inactive "Unsubscribed" badge when opted out.
- * No-ops when there is no status element. Used for both the success result
- * and the revert path, so the active/inactive mapping lives in one place.
- *
- * @param {HTMLElement|null} statusEl - The status container element
- * @param {boolean}          optedIn  - The effective opted-in state to reflect
- */
-const setResolvedBadge = (statusEl, optedIn) => {
-	if (!statusEl) {
-		return;
-	}
-	setBadge(
-		statusEl,
-		optedIn ? 'dcc-badge--active' : 'dcc-badge--inactive',
-		optedIn
-			? frontendConfig.getPath('i18n.subscribed', 'Subscribed')
-			: frontendConfig.getPath('i18n.unsubscribed', 'Unsubscribed')
-	);
-};
-
-/**
- * Append a short plain-text note after the badge in a status container.
- * The container is an aria-live region, so the note is announced.
+ * Replace what a status container says. The box beside it already shows whether the reader is
+ * subscribed, so the line only reports the save (UX-27). The container is an aria-live region,
+ * so the note is announced.
  *
  * @param {HTMLElement|null} statusEl - The status container element
  * @param {string}           text     - The note to display
- * @param {string}           modifier - Class modifier (saved|error)
+ * @param {string}           modifier - Class modifier (pending|saved|error)
  */
-const addNote = (statusEl, text, modifier) => {
+const setNote = (statusEl, text, modifier) => {
 	if (!statusEl) {
 		return;
 	}
 	const note = document.createElement('span');
 	note.className = `dcc-email-pref-note dcc-email-pref-note--${modifier}`;
-	note.textContent = ` ${text}`;
-	statusEl.appendChild(note);
+	note.textContent = text;
+	statusEl.replaceChildren(note);
 };
 
 /**
@@ -155,37 +136,24 @@ export const initEmailPrefs = () => {
 					);
 
 			// Restore the prior settled state if the request does not succeed.
-			const revert = () => {
+			const revert = (message = saveFailedText()) => {
 				checkbox.checked = !optedIn;
-				setResolvedBadge(statusEl, !optedIn);
-				addNote(
-					statusEl,
-					frontendConfig.getPath(
-						'i18n.saveFailed',
-						'Could not save. Please try again.'
-					),
-					'error'
-				);
+				setNote(statusEl, message, 'error');
 			};
 
-			// Disable during request and show an optimistic pending badge.
+			// Disable during request and say what is happening.
 			inFlightCount += 1;
 			checkbox.disabled = true;
-			if (statusEl) {
-				setBadge(
-					statusEl,
-					'dcc-badge--pending',
-					optedIn
-						? frontendConfig.getPath(
-								'i18n.subscribing',
-								'Subscribing…'
-							)
-						: frontendConfig.getPath(
-								'i18n.unsubscribing',
-								'Unsubscribing…'
-							)
-				);
-			}
+			setNote(
+				statusEl,
+				optedIn
+					? frontendConfig.getPath('i18n.subscribing', 'Subscribing…')
+					: frontendConfig.getPath(
+							'i18n.unsubscribing',
+							'Unsubscribing…'
+						),
+				'pending'
+			);
 
 			const body = new FormData();
 			body.append('nonce', nonce);
@@ -208,14 +176,13 @@ export const initEmailPrefs = () => {
 				const data = await response.json();
 
 				if (data.success) {
-					setResolvedBadge(statusEl, optedIn);
-					addNote(
+					setNote(
 						statusEl,
 						frontendConfig.getPath('i18n.saved', 'Saved'),
 						'saved'
 					);
 				} else {
-					revert();
+					revert(saveFailedText(data, response.status));
 				}
 			} catch {
 				revert();
@@ -226,6 +193,84 @@ export const initEmailPrefs = () => {
 					replayDeferredSubmit();
 				}
 			}
+		});
+	});
+
+	// A trainer's per-course session choice (D-09): one radio group per
+	// course, saved through its own action. The settled value is tracked per
+	// course so a failed save restores the radio that was checked before.
+	form.querySelectorAll('.dcc-trainer-course-mode').forEach((group) => {
+		const courseId = group.dataset.courseId;
+		const radios = group.querySelectorAll('.dcc-trainer-course-mode-option');
+		const statusEl = group.querySelector('.dcc-trainer-course-mode-status');
+		let settled = group.querySelector(
+			'.dcc-trainer-course-mode-option:checked'
+		)?.value;
+
+		const showStatus = (text, modifier) =>
+			setNote(statusEl, text, modifier);
+
+		radios.forEach((radio) => {
+			radio.addEventListener('change', async () => {
+				if (!radio.checked) {
+					return;
+				}
+				const mode = radio.value;
+				const revert = (message = saveFailedText()) => {
+					radios.forEach((other) => {
+						other.checked = other.value === settled;
+					});
+					showStatus(
+						message,
+						'error'
+					);
+				};
+
+				inFlightCount += 1;
+				radios.forEach((other) => {
+					other.disabled = true;
+				});
+				showStatus(
+					frontendConfig.getPath('i18n.saving', 'Saving…'),
+					'pending'
+				);
+
+				const body = new FormData();
+				body.append('nonce', nonce);
+				body.append('action', 'dhcc_update_trainer_course_mode');
+				body.append('course_id', courseId);
+				body.append('mode', mode);
+
+				try {
+					const response = await fetch(ajaxUrl, {
+						method: 'POST',
+						credentials: 'same-origin',
+						body,
+					});
+					const data = await response.json();
+					if (data.success) {
+						settled = mode;
+						showStatus(
+							typeof data.data?.message === 'string'
+								? data.data.message
+								: frontendConfig.getPath('i18n.saved', 'Saved'),
+							'saved'
+						);
+					} else {
+						revert(saveFailedText(data, response.status));
+					}
+				} catch {
+					revert();
+				} finally {
+					radios.forEach((other) => {
+						other.disabled = false;
+					});
+					inFlightCount -= 1;
+					if (inFlightCount === 0 && deferredSubmit) {
+						replayDeferredSubmit();
+					}
+				}
+			});
 		});
 	});
 };

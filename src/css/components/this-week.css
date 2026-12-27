@@ -1,0 +1,170 @@
+/* ==========================================================================
+	This-week block ([dhcc_this_week])
+	One row per subject with guidance this week, and one line for the rest.
+	Tokens only. The block is one of the roots dark mode re-tokens (frontend.css, since 2026-11-23),
+	so its card goes dark with the weekly and trainer pages, and its links take the dark link colour
+	there. Never give it a dark-mode colour outside those blocks: a colour chosen for a dark surface
+	that lands on a light card is the 2026-11-23 ASC defect (#0073aa on white).
+	The row is a wrapping flex line, not a table: it reflows to a single column at 320px
+	without a media query or a horizontal scroll, whatever column the page puts it in.
+	========================================================================== */
+
+.dcc-this-week {
+	box-sizing: border-box;
+	container: dcc-this-week / inline-size;
+	min-inline-size: 12rem; /* size containment ignores the content's width: never collapse in a shrink-to-fit parent */
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-lg);
+	padding: var(--dcc-spacing-md);
+	background: var(--dcc-bg-primary);
+	color: var(--dcc-text-primary);
+	font-size: var(--dcc-text-base);
+}
+
+.dcc-this-week *,
+.dcc-this-week *::before,
+.dcc-this-week *::after {
+	box-sizing: border-box;
+}
+
+.dcc-this-week__heading {
+	margin: 0 0 var(--dcc-spacing-sm);
+	font-size: var(--dcc-text-lg);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-this-week__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.dcc-this-week__row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--dcc-spacing-2xs) var(--dcc-spacing-md);
+	margin: 0;
+	padding: var(--dcc-spacing-xs) 0;
+	border-block-start: 1px solid var(--dcc-border-light);
+}
+
+.dcc-this-week__list > .dcc-this-week__row:first-child {
+	border-block-start: 0;
+}
+
+.dcc-this-week__subject {
+	flex: 1 1 10rem;
+	min-inline-size: 0;
+	font-weight: var(--dcc-font-weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.dcc-this-week__week {
+	flex: 0 0 auto;
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-this-week__headline {
+	flex: 2 1 14rem;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.dcc-this-week__more-count {
+	font-size: var(--dcc-text-sm);
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-this-week__link {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+
+	/* 44px: the primary action of a row (WCAG 2.5.8 asks 24px; 44px is the recommended size). */
+	min-block-size: 2.75rem;
+
+	/* The theme's link colour (no colour set here): the block sits inside the host page's own
+	   content, so its links match the links around it. On a dark card the dark-mode shield in
+	   frontend.css sets them, with the other roots' links. */
+	text-decoration-line: underline;
+	text-decoration-thickness: 2px;
+	text-underline-offset: 2px;
+}
+
+/* With room for one line per row, the rows share one grid, so subject, week, headline and link each
+   start at the same edge all the way down. Asked of the block, not the viewport: it also sits in sidebars. */
+@supports (grid-template-columns: subgrid) {
+
+	@container dcc-this-week (min-inline-size: 40rem) {
+
+		.dcc-this-week__list {
+			display: grid;
+			grid-template-columns: minmax(8rem, 4fr) minmax(8rem, 2fr) minmax(10rem, 6fr) minmax(7rem, 2fr); /* no content-sized track: the rows under "Show all" are a second list and must line up too */
+			column-gap: var(--dcc-spacing-md);
+		}
+
+		.dcc-this-week__row {
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+		}
+	}
+}
+
+.dcc-this-week__link:focus-visible,
+.dcc-this-week__rest > summary:focus-visible,
+.dcc-this-week__history a:focus-visible {
+	outline: 2px solid currentcolor;
+	outline-offset: 2px;
+}
+
+.dcc-this-week__rest {
+	margin: 0;
+	border-block-start: 1px solid var(--dcc-border-light);
+}
+
+.dcc-this-week__rest > summary {
+
+	/* list-item keeps the browser's disclosure marker, which display: flex would remove; the
+	   padding makes the 44px target. */
+	display: list-item;
+	list-style-position: inside;
+	padding-block: 0.75rem;
+	cursor: pointer;
+	color: inherit;
+}
+
+.dcc-this-week__quiet,
+.dcc-this-week__empty {
+	margin: var(--dcc-spacing-xs) 0 0;
+	color: var(--dcc-text-secondary);
+}
+
+.dcc-this-week__empty {
+	margin-block-start: 0;
+}
+
+.dcc-this-week__history {
+	margin: var(--dcc-spacing-sm) 0 0;
+}
+
+.dcc-this-week__history a {
+	display: inline-flex;
+	align-items: center;
+	min-block-size: 2.75rem;
+}
+
+@media (forced-colors: active) {
+
+	.dcc-this-week {
+		border-color: CanvasText;
+	}
+
+	.dcc-this-week__link,
+	.dcc-this-week__rest > summary,
+	.dcc-this-week__history a {
+		color: LinkText;
+	}
+}

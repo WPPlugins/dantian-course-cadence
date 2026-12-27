@@ -26,7 +26,7 @@
 .dcc-empty-state h4 {
 	margin: 0 0 var(--dcc-spacing-sm) 0;
 	font-size: 1.125rem;
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
 }
 
@@ -69,7 +69,7 @@
 	}
 
 	.dcc-empty-state p {
-		font-size: 0.8125rem;
+		font-size: var(--dcc-text-sm);
 	}
 }
 

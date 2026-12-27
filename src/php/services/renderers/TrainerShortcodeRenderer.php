@@ -73,6 +73,23 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 	private bool $opened_without_choice = false;
 
 	/**
+	 * The level of this render's own title heading, or null when heading="none".
+	 *
+	 * Reset at the start of every render(): the renderer is shared.
+	 *
+	 * @var int|null
+	 */
+	private ?int $title_level = HeadingLevel::DEFAULT_LEVEL;
+
+	/**
+	 * The level the title has, or would have had with none: the section and week headings below
+	 * it descend from it, so the outline never skips a level.
+	 *
+	 * @var int
+	 */
+	private int $base_level = HeadingLevel::DEFAULT_LEVEL;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param TimelineService      $timeline_service       Timeline service.
@@ -105,9 +122,14 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		$pairs = [
 			'course_id' => 0,
 			'week'      => 0,
-			'heading'   => 'true', // Set heading="false" to suppress the shortcode's own title.
+			'heading'   => 'true', // h2 (default) to h6 places the title in the page outline; "none" (or "false") suppresses it.
 		];
 		$atts  = shortcode_atts( $pairs, $atts, 'dhcc_trainer_edit' );
+
+		// The title's level (null: no title of its own). Everything below descends from the level
+		// the title has, or would have, so the outline never skips one. Reset per call: the renderer is shared.
+		$this->title_level = HeadingLevel::parse( $atts['heading'] );
+		$this->base_level  = $this->title_level ?? HeadingLevel::DEFAULT_LEVEL;
 
 		// Check for course_id in URL parameter first, then shortcode attribute.
 		$course_id = isset( $_GET['dhcc_course'] ) ? absint( wp_unslash( $_GET['dhcc_course'] ) ) : absint( $atts['course_id'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Frontend URL navigation parameter; nonces are not appropriate for public read-only course navigation.
@@ -163,8 +185,11 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		if ( ! $timeline ) {
 			// R2-6: distinguish "starts later" from "doesn't exist".
 			$upcoming = $this->timeline_service->get_upcoming_timeline( $course_id );
+			// R-03: the class name and the way back come first, as on a running class: the year
+			// scope sends trainers straight to the classes that have not started yet.
 			if ( $upcoming ) {
-				return $this->render_notice(
+				return $this->course_notice_view(
+					$course_name,
 					sprintf(
 						CourseHelper::labels()['timeline_begins'],
 						date_i18n( get_option( 'date_format' ), strtotime( $upcoming['start_date'] ) )
@@ -172,10 +197,11 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 					'info'
 				);
 			}
-			return $this->render_notice( CourseHelper::labels()['no_timeline_setup'], 'warning' );
+			return $this->course_notice_view( $course_name, CourseHelper::labels()['no_timeline_setup'], 'warning' );
 		}
 
-		$current_week = $this->timeline_service->calculate_week_number( $timeline, current_time( 'Y-m-d' ) );
+		// R-06: a Rolling class has no week of its own (each student counts from their own enrolment), so it opens on Week 1.
+		$current_week = TimelineService::is_rolling( $timeline ) ? 1 : $this->timeline_service->calculate_week_number( $timeline, current_time( 'Y-m-d' ) );
 		if ( $current_week < 1 ) {
 			$current_week = 1;
 		}
@@ -211,7 +237,7 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		// predicate the suggest/approve paths enforce server-side (D-4), so the UI and the guard
 		// agree: on a Fixed timeline past and already-dispatched weeks cannot be edited, and
 		// Rolling timelines are never locked.
-		$sent_weeks = $this->email_tracking_service->get_sent_weeks_for_course( $course_id );
+		$sent_weeks = $this->email_tracking_service->get_sent_weeks_for_timeline( (int) $timeline['id'] );
 		$max_week   = $this->prompt_service->get_max_week_number( $timeline['id'] );
 
 		// R-05: with no week requested, open on the first week at or after the current one that can
@@ -245,14 +271,14 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		// The trainer-only section must be strictly trainer-only: 'both' prompts
 		// are visible to students too (they already render in the student section above),
 		// so including them here would both double-render them and falsify the privacy copy.
-		$trainer_only = PromptService::only_audience( $trainer_prompts, 'trainer' );
+		// D-24: notices lead the trainer section, as they lead the trainer email.
+		$trainer_only = EmailService::notices_first( PromptService::only_audience( $trainer_prompts, 'trainer' ) );
 
 		$output = '<div class="dcc-trainer-guidance">';
 
 		// Header with course info.
 		$back_url     = $this->current_page_url();
-		$show_heading = filter_var( $atts['heading'] ?? 'true', FILTER_VALIDATE_BOOLEAN );
-		$heading_html = $show_heading ? sprintf( '<h2>%s</h2>', esc_html__( 'Trainer Guidance View', 'dantian-course-cadence' ) ) : '';
+		$heading_html = $this->title_html();
 		$output      .= sprintf(
 			'<header class="dcc-trainer-header">
                 %s
@@ -262,7 +288,7 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
                 %s
             </header>',
 			$heading_html,
-			$this->course_name_html( $course_name, $show_heading ),
+			$this->course_name_html( $course_name ),
 			$this->render_back_link( $back_url ),
 			$this->nav_renderer->render_week_navigation( $course_id, $viewing_week, $current_week, false, null, 0 === $requested_week && $viewing_week !== $current_week ),
 			$this->nav_renderer->render_view_mode_toggle( $course_id, 'single' )
@@ -279,23 +305,23 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		// Student Guidance Section ($student_prompts already includes 'both').
 		if ( ! empty( $student_prompts ) ) {
 			$output .= '<div class="dcc-audience-section dcc-student-section">';
-			$output .= sprintf( '<h3>%s</h3>', esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
+			$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level ), esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
 			$output .= '<p class="dcc-section-description">' . esc_html__( 'These prompts are sent to students via email and visible on their guidance page.', 'dantian-course-cadence' ) . '</p>';
-			$output .= $this->prompt_renderer->render( $student_prompts, $context, $course_name, $can_edit, $lock_reason, 4 );
+			$output .= $this->prompt_renderer->render( $student_prompts, $context, $can_edit, $lock_reason, HeadingLevel::below( $this->base_level, 2 ) );
 			$output .= '</div>';
 		} else {
 			$output .= '<div class="dcc-audience-section dcc-student-section">';
-			$output .= sprintf( '<h3>%s</h3>', esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
-			$output .= '<p class="dcc-notice dcc-notice--info">' . esc_html__( 'No student guidance configured for this week.', 'dantian-course-cadence' ) . '</p>';
+			$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level ), esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
+			$output .= '<p class="dcc-notice dcc-notice--info">' . esc_html__( 'No student guidance for this week yet.', 'dantian-course-cadence' ) . '</p>';
 			$output .= '</div>';
 		}
 
 		// Trainer Guidance Section - only if strictly trainer-only prompts exist.
 		if ( ! empty( $trainer_only ) ) {
 			$output .= '<div class="dcc-audience-section dcc-trainer-section">';
-			$output .= sprintf( '<h3>%s</h3>', $this->trainer_section_heading() );
+			$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level ), $this->trainer_section_heading() );
 			$output .= '<p class="dcc-section-description">' . $this->trainer_section_description() . '</p>';
-			$output .= $this->prompt_renderer->render( $trainer_only, $context, $course_name, $can_edit, $lock_reason, 4 );
+			$output .= $this->prompt_renderer->render( $trainer_only, $context, $can_edit, $lock_reason, HeadingLevel::below( $this->base_level, 2 ) );
 			$output .= '</div>';
 		}
 
@@ -375,18 +401,47 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 	/**
 	 * Course name line of the trainer header.
 	 *
-	 * With the page title shown (the h2 above it) the name is a plain line. With heading="false"
-	 * the name is the only thing leading the view, so it takes the h2 and the week and section
-	 * headings below it keep a level to descend from (WCAG 1.3.1). The .dcc-course-name class keeps
-	 * the look the same either way.
+	 * With the page title shown the name is a plain line under it. With no title (heading="none")
+	 * the name is the only thing leading the view, so it takes the heading level the title would
+	 * have had, and the week and section headings below it keep a level to descend from (WCAG 1.3.1).
+	 * The .dcc-course-name class keeps the look the same either way.
 	 *
-	 * @param string $course_name  Course name.
-	 * @param bool   $show_heading Whether the page title heading is printed above it.
+	 * @param string $course_name Course name.
 	 */
-	private function course_name_html( string $course_name, bool $show_heading ): string {
-		$tag = $show_heading ? 'p' : 'h2';
+	private function course_name_html( string $course_name ): string {
+		if ( null !== $this->title_level ) {
+			return sprintf( '<p class="dcc-course-name">%s</p>', esc_html( $course_name ) );
+		}
 
-		return sprintf( '<%1$s class="dcc-course-name">%2$s</%1$s>', $tag, esc_html( $course_name ) );
+		return HeadingLevel::wrap( $this->base_level, esc_html( $course_name ), 'dcc-course-name' );
+	}
+
+	/**
+	 * A class view that has no weeks to show yet: the header a running class gets (title, class
+	 * name, back link), then the notice that says why (R-03).
+	 *
+	 * @param string $course_name Class name.
+	 * @param string $message     Notice text (kses'd by render_notice()).
+	 * @param string $type        Notice type.
+	 * @return string HTML.
+	 */
+	private function course_notice_view( string $course_name, string $message, string $type ): string {
+		return sprintf(
+			'<div class="dcc-trainer-guidance"><header class="dcc-trainer-header">%s%s%s</header>%s</div>',
+			$this->title_html(),
+			$this->course_name_html( $course_name ),
+			$this->render_back_link( $this->current_page_url() ),
+			$this->render_notice( $message, $type )
+		);
+	}
+
+	/**
+	 * The trainer page's own title heading, or '' when heading="none".
+	 */
+	private function title_html(): string {
+		return null === $this->title_level
+			? ''
+			: HeadingLevel::wrap( $this->title_level, esc_html__( 'Trainer Guidance View', 'dantian-course-cadence' ) );
 	}
 
 	/**
@@ -399,12 +454,12 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 	 * @param array  $atts Atts.
 	 */
 	private function render_trainer_multi_week_view( int $course_id, string $course_name, array $timeline, int $current_week, array $atts = [] ): string {
-		$output = '<div class="dcc-trainer-guidance">';
+		$weeks_vary = TimelineService::is_rolling( $timeline ); // R-06: no week is current, past or upcoming for the whole class.
+		$output     = '<div class="dcc-trainer-guidance">';
 
 		// Header with course info.
 		$back_url     = $this->current_page_url();
-		$show_heading = filter_var( $atts['heading'] ?? 'true', FILTER_VALIDATE_BOOLEAN );
-		$heading_html = $show_heading ? sprintf( '<h2>%s</h2>', esc_html__( 'Trainer Guidance View', 'dantian-course-cadence' ) ) : '';
+		$heading_html = $this->title_html();
 		$output      .= sprintf(
 			'<header class="dcc-trainer-header">
                 %s
@@ -414,13 +469,15 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
                 %s
             </header>',
 			$heading_html,
-			$this->course_name_html( $course_name, $show_heading ),
+			$this->course_name_html( $course_name ),
 			$this->render_back_link( $back_url ),
-			sprintf(
-				/* translators: %d: current week number */
-				esc_html__( 'Current Week: %d', 'dantian-course-cadence' ),
-				$current_week
-			),
+			$weeks_vary
+				? esc_html( WeekLabel::varies_by_student() )
+				: sprintf(
+					/* translators: %d: current week number */
+					esc_html__( 'Current Week: %d', 'dantian-course-cadence' ),
+					$current_week
+				),
 			$this->nav_renderer->render_view_mode_toggle( $course_id, 'multi' )
 		);
 
@@ -432,8 +489,8 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		// Show from current week to maximum of (current+3 OR max_scheduled_week).
 		$max_week = max( $current_week + 3, $max_scheduled_week );
 
-		// Batch-load sent weeks for this course to avoid per-iteration DB query (H-5).
-		$sent_weeks = $this->email_tracking_service->get_sent_weeks_for_course( $course_id );
+		// Batch-load this timeline's sent weeks to avoid a per-iteration DB query (H-5).
+		$sent_weeks = $this->email_tracking_service->get_sent_weeks_for_timeline( (int) $timeline['id'] );
 
 		// PHP-103: every week's student and trainer prompts in ONE read, not two per week. The
 		// batch keys each row by its OWN audience ("{timeline}_{week}_{student|trainer|both}"),
@@ -476,9 +533,12 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 				$student_prompts,
 				static fn( array $a, array $b ): int => [ (int) $a['day_offset'], (int) $a['id'] ] <=> [ (int) $b['day_offset'], (int) $b['id'] ]
 			);
-			$trainer_only = $prompts_by_key[ $key_prefix . 'trainer' ] ?? [];
+			$trainer_only = EmailService::notices_first( $prompts_by_key[ $key_prefix . 'trainer' ] ?? [] );
 
 			$week_class = $week === $current_week ? 'dcc-current-week' : ( $week < $current_week ? 'dcc-past-week' : 'dcc-future-week' );
+			if ( $weeks_vary ) {
+				$week_class = 'dcc-future-week';
+			}
 			if ( ! $can_edit ) {
 				$week_class .= ' dcc-week-locked';
 			}
@@ -491,7 +551,9 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 
 			// Week header.
 			$week_status = '';
-			if ( $week === $current_week ) {
+			if ( $weeks_vary ) {
+				$week_status = '';
+			} elseif ( $week === $current_week ) {
 				$week_status = '<span class="dcc-badge dcc-badge--current">' . esc_html__( 'Current', 'dantian-course-cadence' ) . '</span>';
 			} elseif ( $week < $current_week ) {
 				$week_status = '<span class="dcc-badge dcc-badge--past">' . esc_html__( 'Past', 'dantian-course-cadence' ) . '</span>';
@@ -502,35 +564,38 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 			}
 
 			$output .= sprintf(
-				'<h3 class="dcc-week-heading">%s %s</h3>',
-				sprintf(
-					/* translators: %d: week number */
-					esc_html__( 'Week %d', 'dantian-course-cadence' ),
-					$week
-				),
-				$week_status
+				'%s',
+				HeadingLevel::wrap(
+					HeadingLevel::below( $this->base_level ),
+					sprintf(
+						/* translators: %d: week number */
+						esc_html__( 'Week %d', 'dantian-course-cadence' ),
+						$week
+					) . ' ' . $week_status,
+					'dcc-week-heading'
+				)
 			);
 
 			// Student Guidance Section ($student_prompts already includes 'both').
 			if ( ! empty( $student_prompts ) ) {
 				$output .= '<div class="dcc-audience-section dcc-student-section">';
-				$output .= sprintf( '<h4>%s</h4>', esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
+				$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level, 2 ), esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
 				$output .= '<p class="dcc-section-description">' . esc_html__( 'These prompts are sent to students via email and visible on their guidance page.', 'dantian-course-cadence' ) . '</p>';
-				$output .= $this->prompt_renderer->render( $student_prompts, $context, $course_name, $can_edit, $lock_reason, 5 );
+				$output .= $this->prompt_renderer->render( $student_prompts, $context, $can_edit, $lock_reason, HeadingLevel::below( $this->base_level, 3 ) );
 				$output .= '</div>';
 			} else {
 				$output .= '<div class="dcc-audience-section dcc-student-section">';
-				$output .= sprintf( '<h4>%s</h4>', esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
-				$output .= '<p class="dcc-notice dcc-notice--info">' . esc_html__( 'No student guidance configured for this week.', 'dantian-course-cadence' ) . '</p>';
+				$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level, 2 ), esc_html__( 'Student Guidance (What students see)', 'dantian-course-cadence' ) );
+				$output .= '<p class="dcc-notice dcc-notice--info">' . esc_html__( 'No student guidance for this week yet.', 'dantian-course-cadence' ) . '</p>';
 				$output .= '</div>';
 			}
 
 			// Trainer Guidance Section - only if strictly trainer-only prompts exist.
 			if ( ! empty( $trainer_only ) ) {
 				$output .= '<div class="dcc-audience-section dcc-trainer-section">';
-				$output .= sprintf( '<h4>%s</h4>', $this->trainer_section_heading() );
+				$output .= HeadingLevel::wrap( HeadingLevel::below( $this->base_level, 2 ), $this->trainer_section_heading() );
 				$output .= '<p class="dcc-section-description">' . $this->trainer_section_description() . '</p>';
-				$output .= $this->prompt_renderer->render( $trainer_only, $context, $course_name, $can_edit, $lock_reason, 5 );
+				$output .= $this->prompt_renderer->render( $trainer_only, $context, $can_edit, $lock_reason, HeadingLevel::below( $this->base_level, 3 ) );
 				$output .= '</div>';
 			}
 
@@ -566,7 +631,7 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 							<span class="dcc-required" aria-hidden="true">*</span>
 							<span class="screen-reader-text"><?php esc_html_e( '(required)', 'dantian-course-cadence' ); ?></span>
 						</label>
-						<input type="text" id="dcc-edit-subject" class="dcc-input-full" maxlength="<?php echo (int) PromptContent::SUBJECT_MAX_LENGTH; ?>" required aria-required="true" />
+						<input type="text" id="dcc-edit-subject" class="dcc-input-full" maxlength="<?php echo (int) PromptContent::SUBJECT_MAX_LENGTH; ?>" required aria-required="true" aria-describedby="dcc-edit-placeholders-help" />
 						<div id="dcc-edit-subject-error" class="dcc-field-error" style="display:none;"></div>
 					</div>
 					
@@ -576,8 +641,20 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 							<span class="dcc-required" aria-hidden="true">*</span>
 							<span class="screen-reader-text"><?php esc_html_e( '(required)', 'dantian-course-cadence' ); ?></span>
 						</label>
-						<textarea id="dcc-edit-body" class="dcc-textarea-full" rows="10" maxlength="<?php echo (int) PromptContent::BODY_MAX_LENGTH; ?>" required aria-required="true"></textarea>
+						<textarea id="dcc-edit-body" class="dcc-textarea-full" rows="10" maxlength="<?php echo (int) PromptContent::BODY_MAX_LENGTH; ?>" required aria-required="true" aria-describedby="dcc-edit-placeholders-help"></textarea>
 						<div id="dcc-edit-body-error" class="dcc-field-error" style="display:none;"></div>
+						<div class="dcc-placeholder-hint">
+							<p id="dcc-edit-placeholders-help" class="dcc-form-help-text"><?php esc_html_e( "The subject and body can use placeholders, which are replaced with each student's details when the email is sent.", 'dantian-course-cadence' ); ?></p>
+							<details class="dcc-placeholder-hint__list">
+								<summary><?php esc_html_e( 'Available placeholders', 'dantian-course-cadence' ); ?></summary>
+								<dl>
+									<?php foreach ( PlaceholderHelper::get_advertised_placeholders() as $token => $description ) : ?>
+										<dt><?php echo esc_html( $token ); ?></dt>
+										<dd><?php echo esc_html( $description ); ?></dd>
+									<?php endforeach; ?>
+								</dl>
+							</details>
+						</div>
 					</div>
 					
 					<div class="dcc-form-group">
@@ -595,6 +672,20 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 				<div class="dcc-modal-footer">
 					<button type="button" class="dcc-button dcc-button--secondary" id="dcc-edit-cancel" data-modal-close><?php esc_html_e( 'Cancel', 'dantian-course-cadence' ); ?></button>
 					<button type="button" class="dcc-button" id="dcc-edit-submit"><?php esc_html_e( 'Submit Suggestion', 'dantian-course-cadence' ); ?></button>
+				</div>
+			</div>
+		</dialog>
+		<dialog id="dcc-edit-discard-modal" class="dcc-dialog" role="alertdialog" aria-labelledby="dcc-edit-discard-title" aria-describedby="dcc-edit-discard-desc">
+			<div class="dcc-modal-dialog">
+				<div class="dcc-modal-header">
+					<h3 id="dcc-edit-discard-title"><?php esc_html_e( 'Discard this suggestion?', 'dantian-course-cadence' ); ?></h3>
+				</div>
+				<div class="dcc-modal-body">
+					<p id="dcc-edit-discard-desc"><?php esc_html_e( 'What you have entered will be lost if you close this window.', 'dantian-course-cadence' ); ?></p>
+				</div>
+				<div class="dcc-modal-footer">
+					<button type="button" class="dcc-button dcc-button--secondary" id="dcc-edit-keep-editing"><?php esc_html_e( 'Keep editing', 'dantian-course-cadence' ); ?></button>
+					<button type="button" class="dcc-button dcc-button--danger" id="dcc-edit-discard"><?php esc_html_e( 'Discard suggestion', 'dantian-course-cadence' ); ?></button>
 				</div>
 			</div>
 		</dialog>
@@ -634,6 +725,11 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 			$back_url = add_query_arg( 'dhcc_list', '1', $back_url );
 		} elseif ( ! isset( $_GET['dhcc_course'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Frontend URL navigation parameter; nonces are not appropriate for public read-only course navigation.
 			return '';
+		}
+		// R-03: the list the trainer came from keeps its year scope (the class link carries it).
+		$year = isset( $_GET['dhcc_year'] ) ? sanitize_text_field( wp_unslash( $_GET['dhcc_year'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Frontend URL navigation parameter; nonces are not appropriate for public read-only year filter.
+		if ( '' !== $year ) {
+			$back_url = add_query_arg( 'dhcc_year', rawurlencode( $year ), $back_url );
 		}
 		return sprintf(
 			'<a href="%s" class="dcc-back-button">← %s</a>',
@@ -765,6 +861,13 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		$available_years = CourseYearResolver::extract_years_from_courses( $user_courses, $native_year_map );
 		$selected_year   = isset( $_GET['dhcc_year'] ) ? sanitize_text_field( wp_unslash( $_GET['dhcc_year'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Frontend URL navigation parameter; nonces are not appropriate for public read-only year filter.
 
+		// D-71: with no year asked for, open on this year's classes when the trainer has classes in
+		// more than one year and one is this year. Last year's classes are one "Show all years" click
+		// away and the scope line below says how many are hidden.
+		if ( '' === $selected_year && count( $available_years ) > 1 && in_array( (string) current_time( 'Y' ), $available_years, true ) ) {
+			$selected_year = (string) current_time( 'Y' );
+		}
+
 		// Filter courses by selected year if set.
 		$filtered_courses = $user_courses;
 		if ( $selected_year && 'all' !== $selected_year ) {
@@ -776,14 +879,16 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 			);
 		}
 
+		// The picker's heading is always shown (heading="none" only drops the class view's title), at the title's level.
 		$labels  = CourseHelper::labels();
 		$output  = '<div class="dcc-trainer-guidance dcc-course-selector-view">';
-		$output .= sprintf( '<h2>%s</h2>', esc_html( $labels['select_heading'] ) );
+		$output .= HeadingLevel::wrap( $this->title_level ?? HeadingLevel::DEFAULT_LEVEL, esc_html( $labels['select_heading'] ) );
 		$output .= '' !== $intro ? $intro : sprintf( '<p>%s</p>', esc_html( $labels['select_help'] ) );
 
-		// Year filter controls.
+		// Year filter controls, and what the filter hides (a surface that applies a year says so).
 		if ( count( $available_years ) > 1 ) {
 			$output .= $this->render_year_filter( $available_years, $selected_year );
+			$output .= $this->render_year_scope( $selected_year, count( $filtered_courses ), count( $user_courses ) - count( $filtered_courses ) );
 		}
 
 		$output .= '<div class="dcc-course-list">';
@@ -820,41 +925,52 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 
 			if ( $has_timeline ) {
 				$state_class = 'has-timeline';
-				$status_html = sprintf( '<p class="dcc-course-status dcc-course-status--active">%s</p>', esc_html__( 'Active timeline configured', 'dantian-course-cadence' ) );
+				$status_html = sprintf( '<p class="dcc-course-status dcc-course-status--active">%s</p>', esc_html( $this->running_status( $active_timelines_by_course[ $course['id'] ] ) ) );
 			} elseif ( $upcoming ) {
 				$state_class = 'has-upcoming';
 				$status_html = sprintf(
 					'<p class="dcc-course-status dcc-course-status--upcoming">%s</p>',
 					esc_html(
 						sprintf(
-							/* translators: %s: the date the class's timeline starts, in the site's date format. */
-							__( 'Timeline starts %s', 'dantian-course-cadence' ),
+							/* translators: %s: the date the class's guidance starts, in the site's date format. */
+							__( 'Starts %s', 'dantian-course-cadence' ),
 							DateHelper::format_calendar_date( (string) $upcoming['start_date'], (string) get_option( 'date_format' ) )
 						)
 					)
 				);
 			} else {
 				$state_class = 'no-timeline';
-				$status_html = sprintf( '<p class="dcc-course-status dcc-course-status--inactive">%s</p>', esc_html__( 'No timeline configured', 'dantian-course-cadence' ) );
+				$status_html = sprintf( '<p class="dcc-course-status dcc-course-status--inactive">%s</p>', esc_html__( 'No guidance schedule yet', 'dantian-course-cadence' ) );
 			}
 
+			// R-03: an explicitly chosen year travels with the class, so its back link returns to it.
 			$course_url = add_query_arg(
-				[
-					'dhcc_course' => $course['id'],
-				],
+				array_filter(
+					[
+						'dhcc_course' => $course['id'],
+						'dhcc_year'   => '' !== $selected_year ? rawurlencode( $selected_year ) : '',
+					]
+				),
 				get_permalink()
 			);
 
 			$output .= sprintf(
 				'<div class="dcc-course-item %s">
-                    <h3>%s</h3>
                     %s
-                    <a href="%s" class="dcc-button">%s</a>
+                    %s
+                    <a href="%s" class="dcc-button" aria-label="%s">%s</a>
                 </div>',
 				$state_class,
-				esc_html( $course['title'] ),
+				HeadingLevel::wrap( HeadingLevel::below( $this->base_level ), esc_html( $course['title'] ) ),
 				$status_html,
 				esc_url( $course_url ),
+				esc_attr(
+					sprintf(
+						/* translators: %s: class or course name. Starts with the link's visible words, "View Guidance". */
+						__( 'View Guidance for %s', 'dantian-course-cadence' ),
+						(string) $course['title']
+					)
+				),
 				esc_html__( 'View Guidance', 'dantian-course-cadence' )
 			);
 		}
@@ -862,6 +978,50 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		$output .= '</div></div>';
 
 		return $output;
+	}
+
+	/**
+	 * What the picker says about a class whose timeline is running: the week it is in.
+	 *
+	 * A rolling class has no week of its own (each student is in theirs), so it says that instead.
+	 *
+	 * @param array $timeline The class's active timeline row.
+	 * @return string Plain text, to be escaped at output.
+	 */
+	private function running_status( array $timeline ): string {
+		if ( TimelineService::is_rolling( $timeline ) ) {
+			return WeekLabel::varies_by_student();
+		}
+
+		$week = max( 1, $this->timeline_service->calculate_week_number( $timeline, current_time( 'Y-m-d' ) ) );
+
+		return WeekLabel::position( $timeline, min( $week, max( 1, TimelineService::get_total_weeks( $timeline ) ) ) );
+	}
+
+	/**
+	 * The line beside the year filter: the year shown, how many classes it shows, and how many sit
+	 * in other years, with the link that shows them all (D-71).
+	 *
+	 * @param string $selected_year Selected year, '' or 'all' for no filter.
+	 * @param int    $shown_count   Classes shown.
+	 * @param int    $hidden_count  Classes the year filter hides.
+	 * @return string Escaped HTML; '' when no year filter is applied.
+	 */
+	private function render_year_scope( string $selected_year, int $shown_count, int $hidden_count ): string {
+		if ( '' === $selected_year || 'all' === $selected_year ) {
+			return '';
+		}
+
+		$text = CourseYearResolver::scope_text( $selected_year, CourseHelper::count_label( $shown_count ), $hidden_count );
+		$link = $hidden_count > 0
+			? sprintf(
+				' <a href="%s">%s</a>',
+				esc_url( add_query_arg( 'dhcc_year', 'all', $this->current_page_url() ) ),
+				esc_html__( 'Show all years', 'dantian-course-cadence' )
+			)
+			: '';
+
+		return sprintf( '<p class="dcc-course-count">%s%s</p>', esc_html( $text ), $link );
 	}
 
 	/**
@@ -911,7 +1071,7 @@ final class TrainerShortcodeRenderer extends BaseShortcodeRenderer {
 		}
 
 		$output .= '</select>';
-		$output .= '<button type="submit" class="dcc-button dcc-button--small">' . esc_html__( 'Apply', 'dantian-course-cadence' ) . '</button>';
+		$output .= '<button type="submit" class="dcc-button dcc-button--secondary dcc-button--small">' . esc_html__( 'Apply', 'dantian-course-cadence' ) . '</button>';
 		$output .= '</form>';
 
 		return $output;

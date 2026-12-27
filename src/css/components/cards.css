@@ -91,8 +91,8 @@
 
 .dcc-timeline-card__select {
 	display: flex;
-	flex-direction: column;
-	gap: 10px;
+	flex-wrap: wrap;
+	gap: var(--dcc-spacing-2xs) var(--dcc-spacing-lg);
 	width: 100%;
 	background: none;
 	border: none;
@@ -139,7 +139,7 @@
 	align-items: center;
 	gap: var(--dcc-spacing-xs);
 	padding: 8px var(--dcc-spacing-sm);
-	min-height: 44px;
+	min-height: var(--dcc-target-min);
 }
 
 .dcc-prompt-toggle {
@@ -192,6 +192,28 @@
 	min-width: 0;
 }
 
+/* On a phone the badges take the first line, the subject its own, and the buttons the one below, lined
+   up with them: WordPress's 40px phone buttons leave no room beside a long badge (M13). */
+@media (max-width: 639px) {
+
+	.dcc-prompt-summary {
+		flex-wrap: wrap;
+	}
+
+	.dcc-prompt-summary .dcc-prompt-actions {
+		flex-basis: 100%;
+		padding-inline-start: calc(var(--dcc-prompt-toggle-size) + var(--dcc-spacing-xs));
+	}
+
+	.dcc-prompt-meta {
+		flex-wrap: wrap;
+	}
+
+	.dcc-prompt-subject-preview {
+		flex-basis: 100%;
+	}
+}
+
 /* ── Audience badge ──────────────────────────────────────────────────────── */
 
 .dcc-badge--audience {
@@ -199,8 +221,8 @@
 	display: inline-block;
 	padding: 1px 6px;
 	font-size: var(--dcc-text-xs); /* CSS-M-3: 12px floor (was 10px) */
-	font-weight: 600;
-	border-radius: 3px;
+	font-weight: var(--dcc-font-weight-semibold);
+	border-radius: var(--dcc-radius-sm);
 	text-transform: uppercase;
 	letter-spacing: 0.03em;
 }
@@ -220,6 +242,32 @@
 	color: var(--dcc-success-text);
 }
 
+/* Trainer prompt type (DB v2). The badge carries the word, so the type never rests on
+   colour alone (WCAG 1.4.1); a Notice is the highlighted one. */
+.dcc-badge--session-plan {
+	background: transparent;
+	color: var(--dcc-text-primary);
+	box-shadow: inset 0 0 0 1px var(--dcc-border);
+}
+
+.dcc-badge--notice {
+	background: var(--dcc-error-bg);
+	color: var(--dcc-error-text);
+	box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+/* 1.1.0: the Training Hub session a prompt is linked to; a moved or cancelled one warns. */
+.dcc-badge--session {
+	background: var(--dcc-info-bg);
+	color: var(--dcc-info-text);
+	box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.dcc-badge--session-warning {
+	background: var(--dcc-warning-bg);
+	color: var(--dcc-warning-text);
+}
+
 /* ── Expanded body ───────────────────────────────────────────────────────── */
 
 /* CSS-2: was `padding: sm sm sm 44px` — the physical 4th value is a left indent that
@@ -231,14 +279,14 @@
 }
 
 .dcc-prompt-body__subject {
-	margin: 0 0 8px;
+	margin: 0 0 var(--dcc-spacing-xs);
 	font-size: var(--dcc-text-sm);
 }
 
 .dcc-prompt-body__content {
 	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
-	margin-bottom: 8px;
+	margin-bottom: var(--dcc-spacing-xs);
 	white-space: pre-wrap;
 }
 
@@ -249,17 +297,17 @@
 .dcc-prompt-body__meta {
 	font-size: var(--dcc-text-xs);
 	color: var(--dcc-text-secondary);
-	margin: 4px 0 0;
+	margin: var(--dcc-spacing-2xs) 0 0;
 }
 
 .dcc-label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 }
 
 /* ── Compact action buttons ──────────────────────────────────────────────── */
 .dcc-button--sm {
 	font-size: var(--dcc-text-xs); /* CSS-M-3: 12px floor (was 11px) */
-	padding: 3px 8px;
+	padding: 3px var(--dcc-spacing-xs);
 	min-height: 26px;
 }
 
@@ -291,6 +339,14 @@
 	.dcc-timeline-card,
 	.dcc-prompt-card {
 		border: 1px solid CanvasText;
+	}
+
+	/* The type badges' inset outline is a box-shadow, which forced colours drop. */
+	.dcc-badge--session-plan,
+	.dcc-badge--notice,
+	.dcc-badge--session {
+		outline: 1px solid CanvasText;
+		outline-offset: -1px;
 	}
 
 	/* Selected: a heavier Highlight frame, the one cue that survives forced colours. */
@@ -343,7 +399,7 @@
 
 .dcc-two-col {
 	display: flex;
-	gap: 24px;
+	gap: var(--dcc-spacing-lg);
 	flex-wrap: wrap;
 }
 
@@ -375,7 +431,7 @@
 	background: var(--dcc-bg-primary);
 	border: 1px solid var(--dcc-border);
 	border-inline-start: 4px solid var(--dcc-kpi-accent);
-	padding: 16px 20px;
+	padding: var(--dcc-spacing-md) 20px;
 	min-width: 120px;
 }
 
@@ -406,14 +462,14 @@
 
 .dcc-kpi-card__value {
 	font-size: var(--dcc-text-kpi);
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-kpi-value, var(--dcc-text-primary));
 }
 
 .dcc-kpi-card__label {
 	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
-	margin-block-start: 4px;
+	margin-block-start: var(--dcc-spacing-2xs);
 }
 
 /* Visible metric definition (S9-03): same text token as the label, so it holds the same contrast
@@ -421,7 +477,7 @@
 .dcc-kpi-card__help {
 	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
-	margin: 4px 0 0;
+	margin: var(--dcc-spacing-2xs) 0 0;
 	max-width: 28ch;
 }
 

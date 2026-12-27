@@ -59,13 +59,16 @@ final class EmailSectionRenderer {
 	 * @param string[] $blocks       Prompt-block HTML fragments (from prompt_block()).
 	 * @param string   $view_url     Optional "view online" deep link for this course's week; '' for none.
 	 * @param string   $link_label   Optional link text (plain, escaped here); '' for the student "View this guidance online".
+	 * @param string   $lead_html    Optional fragment under the heading, built (and escaped) by this class:
+	 *                               notice_block() then session_line() in a trainer email (D-26),
+	 *                               routing_note() in the admin digest.
 	 * @return string Section HTML.
 	 */
-	public static function course_section( string $course_title, int $week, array $blocks, string $view_url = '', string $link_label = '' ): string {
+	public static function course_section( string $course_title, int $week, array $blocks, string $view_url = '', string $link_label = '', string $lead_html = '' ): string {
 		// Compact markup (no inter-tag whitespace): the branded shell's wpautop() turns
 		// whitespace-only text between closing blocks into a stray </p> (R3-15).
 		return sprintf(
-			'<div style="margin:0 0 24px;"><h2 style="margin:0 0 12px;font-size:18px;color:#212327;">%s</h2>%s%s</div>',
+			'<div style="margin:0 0 24px;"><h2 style="margin:0 0 12px;font-size:18px;color:#212327;">%s</h2>%s%s%s</div>',
 			esc_html(
 				sprintf(
 					/* translators: 1: course title, 2: week number */
@@ -74,9 +77,88 @@ final class EmailSectionRenderer {
 					$week
 				)
 			),
+			$lead_html,
 			implode( '<hr style="border:0;border-top:1px solid #E0E2EA;margin:24px 0;" />', $blocks ),
 			'' !== $view_url ? self::view_online_link( $view_url, $link_label ) : ''
 		);
+	}
+
+	/**
+	 * The highlighted Notice block of a trainer email (DB v2, D-24/D-36): the week's notices,
+	 * above the session plan, under a visible "Notice" heading so the block never rests on colour
+	 * alone (WCAG 1.4.1). Compact markup, like course_section() (R3-15).
+	 *
+	 * @param string[] $blocks      Prompt-block HTML fragments (from prompt_block()); none renders nothing.
+	 * @param string   $heading_tag 'h2' in a single-course email (under the shell's h1), 'h3' inside a course_section().
+	 * @return string Block HTML, or ''.
+	 */
+	public static function notice_block( array $blocks, string $heading_tag = 'h2' ): string {
+		if ( empty( $blocks ) ) {
+			return '';
+		}
+		$tag = in_array( $heading_tag, [ 'h2', 'h3' ], true ) ? $heading_tag : 'h2';
+		return sprintf(
+			'<div class="dhcc-email-notice" style="margin:0 0 24px;padding:14px 16px;background:#FCF0F1;border:1px solid #B32D2D;border-left-width:4px;"><%1$s style="margin:0 0 10px;font-size:16px;text-transform:uppercase;letter-spacing:0.04em;color:#8A2424;">%2$s</%1$s>%3$s</div>',
+			$tag,
+			esc_html__( 'Notice', 'dantian-course-cadence' ),
+			implode( '<hr style="border:0;border-top:1px solid #E8C4C4;margin:16px 0;" />', $blocks )
+		);
+	}
+
+	/**
+	 * The session line of a session-linked trainer week (D-15): which tutorial or clinic the
+	 * trainer runs, or why they receive a week they do not teach. Plain text only, escaped here,
+	 * and never a Training Hub note or join link (SessionAllocation keeps only the v1 fields).
+	 *
+	 * @param string $text Plain-text line (SessionAllocation::header_text()); '' renders nothing.
+	 * @return string Paragraph HTML, or ''.
+	 */
+	public static function session_line( string $text ): string {
+		if ( '' === $text ) {
+			return '';
+		}
+		return sprintf(
+			'<p style="margin:0 0 16px;padding:10px 12px;background:#F3F6FC;border-left:4px solid #0073aa;font-size:15px;line-height:24px;color:#212327;">%s</p>',
+			esc_html( $text )
+		);
+	}
+
+	/**
+	 * D-41: the line that opens a top-up email, one sent to someone who already received part
+	 * of the week (a prompt added after the week's dispatch).
+	 *
+	 * @param int $week The week being sent.
+	 * @return string HTML.
+	 */
+	public static function top_up_line( int $week ): string {
+		return sprintf(
+			'<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#212327;">%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: %d: week number */
+					__( 'This adds to the week %d guidance you already received.', 'dantian-course-cadence' ),
+					$week
+				)
+			)
+		);
+	}
+
+	/**
+	 * The admin routing note of a session-linked course week (D-04, D-14): who the trainer
+	 * guidance goes to, and a warning for each plan that arrives after its session.
+	 *
+	 * @param string[] $lines Plain-text lines (SessionAllocation::admin_lines()), escaped here; none renders nothing.
+	 * @return string HTML, or ''.
+	 */
+	public static function routing_note( array $lines ): string {
+		if ( empty( $lines ) ) {
+			return '';
+		}
+		$html = '';
+		foreach ( $lines as $line ) {
+			$html .= '<p style="margin:0 0 8px;font-size:15px;line-height:24px;color:#212327;">' . esc_html( (string) $line ) . '</p>';
+		}
+		return '<div style="margin:0 0 16px;padding:10px 12px;background:#F3F6FC;border-left:4px solid #0073aa;">' . $html . '</div>';
 	}
 
 	/**

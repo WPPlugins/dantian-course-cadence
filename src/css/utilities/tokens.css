@@ -105,8 +105,9 @@
 	   measure (set on the text element, never the page) and the pressed-state duration. */
 	--dcc-target-min: 44px;
 	--dcc-target-floor: 24px;
-	--dcc-measure: 65ch;
+	--dcc-measure: 54ch; /* ch is the width of "0"; average text is about 70% of it, so this is about 75 characters */
 	--dcc-duration-press: 80ms;
+	--dcc-font-weight-medium: 500;
 	--dcc-font-weight-semibold: 600;
 
 	/* Border Radius - Responsive */

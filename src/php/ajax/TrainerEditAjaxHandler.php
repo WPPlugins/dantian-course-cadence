@@ -64,7 +64,7 @@ final class TrainerEditAjaxHandler {
 		$prompt_id = isset( $_POST['prompt_id'] ) ? absint( wp_unslash( $_POST['prompt_id'] ) ) : 0;
 
 		if ( ! $prompt_id ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid prompt ID.', 'dantian-course-cadence' ) ], 400 );
+			wp_send_json_error( [ 'message' => __( 'This prompt could not be found. Reload the page and try again.', 'dantian-course-cadence' ) ], 400 );
 		}
 
 		// Get the course ID for this prompt (0 when the prompt does not exist, or is another provider's).
@@ -81,6 +81,13 @@ final class TrainerEditAjaxHandler {
 		if ( ! $course_id ) {
 			// Only an administrator reaches this.
 			wp_send_json_error( [ 'message' => __( 'Prompt not found.', 'dantian-course-cadence' ) ], 404 );
+		}
+
+		// A crafted list would be stored as the word "Array": only text is a suggestion.
+		foreach ( [ 'subject', 'body', 'reason' ] as $field ) {
+			if ( isset( $_POST[ $field ] ) && ! is_string( $_POST[ $field ] ) ) {
+				wp_send_json_error( [ 'message' => __( 'All fields are required.', 'dantian-course-cadence' ) ], 400 );
+			}
 		}
 
 		// The body is narrowed to the prompt allow-list (PromptContent, its one owner), so the

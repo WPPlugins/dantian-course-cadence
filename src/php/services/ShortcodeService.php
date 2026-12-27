@@ -20,6 +20,7 @@ require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/NavigationRenderer.p
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/PromptRenderer.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/StudentShortcodeRenderer.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/TrainerShortcodeRenderer.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/ThisWeekShortcodeRenderer.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/EmailPrefsShortcodeRenderer.php';
 
 /**
@@ -80,6 +81,12 @@ final class ShortcodeService {
 	 * @var EmailPrefsShortcodeRenderer
 	 */
 	private EmailPrefsShortcodeRenderer $email_prefs_renderer;
+	/**
+	 * This-week block renderer.
+	 *
+	 * @var ThisWeekShortcodeRenderer
+	 */
+	private ThisWeekShortcodeRenderer $this_week_renderer;
 	public const FRONTEND_STYLE = 'dhcc-guidance-frontend-style';
 
 	/**
@@ -87,7 +94,7 @@ final class ShortcodeService {
 	 *
 	 * @var string[]
 	 */
-	public const TAGS = [ 'dhcc_student', 'dhcc_trainer_edit', 'dhcc_email_prefs' ];
+	public const TAGS = [ 'dhcc_student', 'dhcc_trainer_edit', 'dhcc_email_prefs', 'dhcc_this_week' ];
 
 	/**
 	 * Features whose payload rides in the dhcc-config island (XD-php-002): the trainer
@@ -132,7 +139,7 @@ final class ShortcodeService {
 		'dhcc-view-mode'            => [ 'src/js/modules/view-mode.js', [ 'dhcc-dom', 'dhcc-api', 'dhcc-config' ] ],
 		'dhcc-guidance-search'      => [ 'src/js/modules/guidance-search.js', [ 'dhcc-config', 'dhcc-api', 'dhcc-dom' ] ],
 		'dhcc-edit-suggestions'     => [ 'src/js/modules/edit-suggestions.js', [ 'dhcc-dom', 'dhcc-api', 'dhcc-config', 'dhcc-modal-manager' ] ],
-		'dhcc-email-prefs'          => [ 'src/js/modules/email-prefs.js', [ 'dhcc-config' ] ],
+		'dhcc-email-prefs'          => [ 'src/js/modules/email-prefs.js', [ 'dhcc-config', 'dhcc-api' ] ],
 		'dhcc-frontend'             => [ 'src/js/frontend-new.js', [ 'dhcc-view-mode', 'dhcc-edit-suggestions', 'dhcc-guidance-search' ] ],
 		'dhcc-frontend-email-prefs' => [ 'src/js/frontend-email-prefs.js', [ 'dhcc-email-prefs' ] ],
 	];
@@ -186,6 +193,19 @@ final class ShortcodeService {
 	}
 
 	/**
+	 * The [dhcc_this_week] renderer, built on first use.
+	 *
+	 * @return ThisWeekShortcodeRenderer
+	 */
+	private function this_week_renderer(): ThisWeekShortcodeRenderer {
+		if ( ! isset( $this->this_week_renderer ) ) {
+			$this->boot_guidance_graph();
+			$this->this_week_renderer = new ThisWeekShortcodeRenderer( $this->timeline_service, $this->prompt_service );
+		}
+		return $this->this_week_renderer;
+	}
+
+	/**
 	 * The [dhcc_email_prefs] renderer (and its no-JS POST handler), built on first use.
 	 *
 	 * @return EmailPrefsShortcodeRenderer
@@ -205,6 +225,7 @@ final class ShortcodeService {
 			'dhcc_student'      => fn( $atts ) => wp_kses( $this->student_renderer()->render( $atts ), OutputKses::frontend() ),
 			'dhcc_trainer_edit' => fn( $atts ) => wp_kses( $this->trainer_renderer()->render( $atts ), OutputKses::frontend() ),
 			'dhcc_email_prefs'  => fn( $atts ) => wp_kses( $this->email_prefs_renderer()->render( $atts ), OutputKses::frontend() ),
+			'dhcc_this_week'    => fn( $atts ) => wp_kses( $this->this_week_renderer()->render( is_array( $atts ) ? $atts : [] ), OutputKses::frontend() ),
 		];
 		foreach ( $shortcodes as $tag => $callback ) {
 			add_shortcode( $tag, $callback );
@@ -377,38 +398,40 @@ final class ShortcodeService {
 	public function frontend_module_data( array $data ): array {
 		// Base keys every page that loads the module graph needs (search + week label).
 		$payload = [
-			'ajaxUrl'           => admin_url( 'admin-ajax.php' ),
+			'ajaxUrl'               => admin_url( 'admin-ajax.php' ),
 			// Week label template; the module substitutes the number for %d (same msgid as the server-rendered results).
 			/* translators: %d: week number */
-			'weekLabelTemplate' => __( 'Week %d', 'dantian-course-cadence' ),
-			'searchingText'     => __( 'Searching…', 'dantian-course-cadence' ),
-			'noResultsText'     => __( 'No results in this week or earlier weeks.', 'dantian-course-cadence' ),
-			'searchError'       => __( 'Search failed. Please try again.', 'dantian-course-cadence' ),
+			'weekLabelTemplate'     => __( 'Week %d', 'dantian-course-cadence' ),
+			'searchingText'         => __( 'Searching…', 'dantian-course-cadence' ),
+			'noResultsText'         => __( 'No results in this week or earlier weeks.', 'dantian-course-cadence' ),
+			'searchError'           => __( 'Search failed. Please try again.', 'dantian-course-cadence' ),
+			// R-32: what every request on the page shows for a lapsed session.
+			'sessionExpiredMessage' => __( 'Your session has expired. Reload the page and try again.', 'dantian-course-cadence' ),
 		];
 
 		// XD-php-002: the rest ships only for the features that rendered on this page.
 		if ( isset( self::$rendered_features[ self::FEATURE_TRAINER ] ) ) {
 			$payload += [
-				'nonce'                 => wp_create_nonce( 'dhcc_trainer_edit' ),
+				'nonce'               => wp_create_nonce( 'dhcc_trainer_edit' ),
 				// Strings moved out of JS (formerly window.wp.i18n.__).
-				'submitLabel'           => __( 'Submit Suggestion', 'dantian-course-cadence' ),
-				'submittingLabel'       => __( 'Submitting…', 'dantian-course-cadence' ),
-				'submittedLabel'        => __( 'Submitted ✓', 'dantian-course-cadence' ),
-				'submitSuccess'         => __( 'Your edit suggestion has been submitted for review.', 'dantian-course-cadence' ),
-				'submitError'           => __( 'Failed to submit suggestion.', 'dantian-course-cadence' ),
-				'subjectRequired'       => __( 'Subject is required.', 'dantian-course-cadence' ),
-				'bodyRequired'          => __( 'Body is required.', 'dantian-course-cadence' ),
-				'reasonRequired'        => __( 'Please provide a reason for this change.', 'dantian-course-cadence' ),
+				'submitLabel'         => __( 'Submit Suggestion', 'dantian-course-cadence' ),
+				'submittingLabel'     => __( 'Submitting…', 'dantian-course-cadence' ),
+				'submittedLabel'      => __( 'Submitted ✓', 'dantian-course-cadence' ),
+				'submitSuccess'       => __( 'Your edit suggestion has been submitted for review.', 'dantian-course-cadence' ),
+				'submitError'         => __( 'Failed to submit suggestion.', 'dantian-course-cadence' ),
+				'subjectRequired'     => __( 'Subject is required.', 'dantian-course-cadence' ),
+				'bodyRequired'        => __( 'Body is required.', 'dantian-course-cadence' ),
+				'reasonRequired'      => __( 'Please provide a reason for this change.', 'dantian-course-cadence' ),
 				// M3: optimistic on-page feedback after an edit-suggestion submit.
-				'pendingBadge'          => __( 'Edit Pending', 'dantian-course-cadence' ),
-				'pendingNotice'         => __( 'Suggestion pending review', 'dantian-course-cadence' ),
+				'pendingBadge'        => __( 'Edit Pending', 'dantian-course-cadence' ),
+				'pendingNotice'       => __( 'Suggestion pending review', 'dantian-course-cadence' ),
 				// R2-09: the button relabel once the trainer has a suggestion pending on the prompt.
-				'suggestAnotherLabel'   => __( 'Suggest another edit', 'dantian-course-cadence' ),
+				'suggestAnotherLabel' => __( 'Suggest another edit', 'dantian-course-cadence' ),
 				/* translators: %s: prompt subject */
-				'suggestAnotherAria'    => __( 'Suggest another edit to guidance: %s', 'dantian-course-cadence' ),
-				// R-32: what the request layer shows for a lapsed session or an unreachable server.
-				'sessionExpiredMessage' => __( 'Your session has expired. Reload the page and try again.', 'dantian-course-cadence' ),
-				'networkMessage'        => __( 'Could not reach the server. Check your connection and try again.', 'dantian-course-cadence' ),
+				'suggestAnotherAria'  => __( 'Suggest another edit to guidance: %s', 'dantian-course-cadence' ),
+				// R-32: what the request layer shows for an unreachable server.
+				'networkMessage'      => __( 'Could not reach the server. Check your connection and try again.', 'dantian-course-cadence' ),
+				'timeoutMessage'      => __( 'The server has not answered. Your suggestion may have been sent: reload the page to check before you try again.', 'dantian-course-cadence' ),
 			];
 		}
 
@@ -417,10 +440,9 @@ final class ShortcodeService {
 			$payload['i18n'] = [
 				'subscribing'   => __( 'Subscribing…', 'dantian-course-cadence' ),
 				'unsubscribing' => __( 'Unsubscribing…', 'dantian-course-cadence' ),
-				'subscribed'    => __( 'Subscribed', 'dantian-course-cadence' ),
-				'unsubscribed'  => __( 'Unsubscribed', 'dantian-course-cadence' ),
 				'saved'         => __( 'Saved', 'dantian-course-cadence' ),
 				'saveFailed'    => __( 'Could not save. Please try again.', 'dantian-course-cadence' ),
+				'saving'        => __( 'Saving…', 'dantian-course-cadence' ),
 			];
 		}
 

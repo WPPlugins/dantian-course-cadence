@@ -308,7 +308,11 @@ final class StudentPageSetup {
 				break;
 			case 'error':
 				$type    = 'error';
-				$message = esc_html__( 'The student page could not be created. Create a page holding the [dhcc_student] shortcode in Pages, then save its address under Settings → Emails.', 'dantian-course-cadence' );
+				$message = sprintf(
+					/* translators: %s: link to the Emails settings, labelled "Settings → Emails" */
+					esc_html__( 'The student page could not be created. Create a page holding the [dhcc_student] shortcode in Pages, then save its address under %s.', 'dantian-course-cadence' ),
+					'<a href="' . esc_url( admin_url( 'admin.php?page=dantian-course-cadence-settings&tab=email' ) ) . '">' . esc_html__( 'Settings → Emails', 'dantian-course-cadence' ) . '</a>'
+				);
 				break;
 			default:
 				return;

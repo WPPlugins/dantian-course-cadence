@@ -13,6 +13,11 @@
  * or login (a page left open past its session) and `networkMessage` when no
  * response arrived at all. Each falls back to `genericMessage` when omitted.
  *
+ * A client given `timeoutMs` stops waiting after that long: a dialog that is
+ * held shut while its save is out must not be held for good. The server may
+ * still have done the work, so a send that times out shows `timeoutMessage`,
+ * which has to say so. A client without `timeoutMs` waits as the browser does.
+ *
  * @module utils/api
  */
 
@@ -36,14 +41,24 @@ export const SESSION_EXPIRED_CODE = 'nonce_expired';
  * @param {number} status - HTTP status
  * @return {boolean} True when the reply is a session-expired refusal
  */
-const isSessionExpiredReply = (body, status) =>
+export const isSessionExpiredReply = (body, status) =>
 	-1 === body || 0 === body || 403 === status;
+
+/**
+ * Whether a REST answer is WordPress refusing a stale nonce: the page was left open past its session.
+ * Core words it "Cookie check failed", which names nothing the reader can do.
+ *
+ * @param {*} body - Parsed REST answer
+ * @return {boolean} True when the session has expired
+ */
+export const isExpiredRestNonce = (body) =>
+	!!body && 'rest_cookie_invalid_nonce' === body.code;
 
 /**
  * Error thrown by the request layer.
  *
  * `message` is always user-presentable. `code` is the server's error code, or
- * `http_<status>`, `invalid_json`, `network`. `data` is the server's error
+ * `http_<status>`, `invalid_json`, `network`, `timeout`. `data` is the server's error
  * `data` (REST) when present. `fieldErrors` maps a rejected request parameter
  * to the server's reason for refusing it, or is null when the response named
  * none.
@@ -165,6 +180,59 @@ const readJSON = async (response) => {
 };
 
 /**
+ * Run a request with a deadline that covers the answer and its body.
+ *
+ * The caller's own `signal` still aborts it, and that AbortError propagates
+ * unchanged; only the deadline becomes RequestError('timeout').
+ *
+ * @param {Object}      options         - Options
+ * @param {AbortSignal} options.signal  - The caller's abort signal, if any
+ * @param {number}      options.ms      - Deadline in milliseconds; 0 for none
+ * @param {string}      options.message - Message for a request that ran out of time
+ * @param {Function}    run             - Receives the signal to pass to fetch()
+ * @return {Promise<*>} What `run` resolves to
+ */
+const withDeadline = async ({ signal, ms, message }, run) => {
+	if (!ms) {
+		return run(signal);
+	}
+	const controller = new AbortController();
+	const abort = () => controller.abort();
+	let timedOut = false;
+	if (signal && signal.aborted) {
+		abort();
+	} else if (signal) {
+		signal.addEventListener('abort', abort);
+	}
+	const timer = setTimeout(() => {
+		timedOut = true;
+		abort();
+	}, ms);
+	let result;
+	try {
+		result = await run(controller.signal);
+	} catch (error) {
+		if (timedOut && isAbortError(error)) {
+			throw new RequestError(message, { code: 'timeout' });
+		}
+		throw error;
+	} finally {
+		clearTimeout(timer);
+		if (signal) {
+			signal.removeEventListener('abort', abort);
+		}
+	}
+	return result;
+};
+
+/**
+ * How long a dialog waits for its save. Longer than PHP and many proxies usually
+ * allow a request, so a slow save is normally answered first. The message still says the
+ * change may have been saved, because the server can finish after this.
+ */
+export const DIALOG_TIMEOUT_MS = 90000;
+
+/**
  * Create a REST client.
  *
  * `root` and `nonce` may be strings or functions returning strings (resolved
@@ -176,6 +244,8 @@ const readJSON = async (response) => {
  * @param {string}          config.genericMessage          - Fallback user message
  * @param {string}          [config.sessionExpiredMessage] - Message for an expired nonce
  * @param {string}          [config.networkMessage]        - Message for an unreachable server
+ * @param {number}          [config.timeoutMs]             - Stop waiting after this long
+ * @param {string}          [config.timeoutMessage]        - Message for a send that timed out
  * @return {{get: Function, send: Function}} Client
  */
 export const createRestClient = ({
@@ -184,6 +254,8 @@ export const createRestClient = ({
 	genericMessage = DEFAULT_GENERIC_MESSAGE,
 	sessionExpiredMessage = '',
 	networkMessage = '',
+	timeoutMs = 0,
+	timeoutMessage = '',
 }) => {
 	const resolve = (value) => ('function' === typeof value ? value() : value);
 
@@ -195,7 +267,7 @@ export const createRestClient = ({
 		return `${base}${endpoint.replace(/^\//, '')}`;
 	};
 
-	const request = async (endpoint, init) => {
+	const answer = async (endpoint, init) => {
 		const response = await safeFetch(
 			buildUrl(endpoint),
 			{
@@ -223,7 +295,7 @@ export const createRestClient = ({
 			if (fieldErrors) {
 				message = Object.values(fieldErrors).join(' ');
 			} else if (
-				'rest_cookie_invalid_nonce' === code &&
+				isExpiredRestNonce(body) &&
 				sessionExpiredMessage
 			) {
 				message = sessionExpiredMessage;
@@ -247,6 +319,20 @@ export const createRestClient = ({
 
 		return parsed.body;
 	};
+
+	// A read that times out changed nothing, so it says what an unreachable server says.
+	const request = (endpoint, init) =>
+		withDeadline(
+			{
+				signal: init.signal,
+				ms: timeoutMs,
+				message:
+					(init.method && timeoutMessage) ||
+					networkMessage ||
+					genericMessage,
+			},
+			(signal) => answer(endpoint, { ...init, signal })
+		);
 
 	return {
 		/**
@@ -345,6 +431,8 @@ export class AjaxClient {
 	 * @param {string} [config.genericMessage]        - Fallback user message
 	 * @param {string} [config.sessionExpiredMessage] - Message for an expired nonce or login
 	 * @param {string} [config.networkMessage]        - Message for an unreachable server
+	 * @param {number} [config.timeoutMs]             - Stop waiting after this long
+	 * @param {string} [config.timeoutMessage]        - Message for a request that timed out
 	 */
 	constructor(config) {
 		if (!config.ajaxUrl) {
@@ -353,10 +441,12 @@ export class AjaxClient {
 
 		this.ajaxUrl = config.ajaxUrl;
 		this.nonce = config.nonce;
-		this.genericMessage = config.genericMessage || 'AJAX request failed';
+		this.genericMessage = config.genericMessage || DEFAULT_GENERIC_MESSAGE;
 		this.sessionExpiredMessage =
 			config.sessionExpiredMessage || this.genericMessage;
 		this.networkMessage = config.networkMessage || this.genericMessage;
+		this.timeoutMs = config.timeoutMs || 0;
+		this.timeoutMessage = config.timeoutMessage || this.networkMessage;
 	}
 
 	/**
@@ -367,7 +457,26 @@ export class AjaxClient {
 	 * @param {Object} options - Additional fetch options (e.g. `signal`)
 	 * @return {Promise<any>} Response data
 	 */
-	async post(action, data = {}, options = {}) {
+	post(action, data = {}, options = {}) {
+		return withDeadline(
+			{
+				signal: options.signal,
+				ms: this.timeoutMs,
+				message: this.timeoutMessage,
+			},
+			(signal) => this.answer(action, data, { ...options, signal })
+		);
+	}
+
+	/**
+	 * Send the request and read its answer; post() adds the deadline.
+	 *
+	 * @param {string} action  - WordPress AJAX action name
+	 * @param {Object} data    - Additional data to send
+	 * @param {Object} options - Additional fetch options (e.g. `signal`)
+	 * @return {Promise<any>} Response data
+	 */
+	async answer(action, data, options) {
 		const params = createAjaxParams(action, {
 			...data,
 			...(this.nonce && { nonce: this.nonce }),
@@ -440,6 +549,8 @@ export class AjaxClient {
  * @param {string} [config.genericMessage]        - Fallback user message
  * @param {string} [config.sessionExpiredMessage] - Message for an expired nonce or login
  * @param {string} [config.networkMessage]        - Message for an unreachable server
+ * @param {number} [config.timeoutMs]             - Stop waiting after this long
+ * @param {string} [config.timeoutMessage]        - Message for a request that timed out
  * @return {AjaxClient} Configured AJAX client
  */
 export const createAjaxClient = (config) => {
@@ -449,5 +560,7 @@ export const createAjaxClient = (config) => {
 		genericMessage: config.genericMessage,
 		sessionExpiredMessage: config.sessionExpiredMessage,
 		networkMessage: config.networkMessage,
+		timeoutMs: config.timeoutMs,
+		timeoutMessage: config.timeoutMessage,
 	});
 };

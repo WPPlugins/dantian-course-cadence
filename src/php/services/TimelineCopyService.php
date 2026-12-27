@@ -61,13 +61,13 @@ final class TimelineCopyService {
 	 *                                       (D3-01): a clone copies what each prompt says now — an approved
 	 *                                       suggestion can be older than the live text (e.g. after a rollback).
 	 * @param int    $user_id            User performing the copy.
-	 * @return int|false|\WP_Error New timeline ID, false on failure, or a `dhcc_course_not_found` WP_Error when the target course does not exist.
+	 * @return int|false|\WP_Error New timeline ID, false on failure, or a WP_Error when the source or target does not exist or the date is not a date.
 	 */
 	public function copy_timeline( int $source_timeline_id, int $target_course_id, string $start_date, bool $include_approved_edits = false, int $user_id = 0 ): int|false|\WP_Error {
 		$source_timeline = $this->timeline_repo->get_by_id( $source_timeline_id );
 
 		if ( ! $source_timeline ) {
-			return false;
+			return new \WP_Error( 'dhcc_timeline_not_found', __( 'Timeline not found.', 'dantian-course-cadence' ), [ 'status' => 404 ] );
 		}
 
 		// The route only absint()s the target id, so an unknown or 0 course would otherwise
@@ -87,7 +87,7 @@ final class TimelineCopyService {
 		// conversion between parse and format.
 		$new_start = $this->parse_calendar_datetime( $start_date );
 		if ( null === $new_start ) {
-			return false;
+			return new \WP_Error( 'dhcc_invalid_start_date', __( 'Enter a valid start date.', 'dantian-course-cadence' ), [ 'status' => 400 ] );
 		}
 		$new_start = $new_start->setTime( 0, 0, 0 );
 
@@ -183,6 +183,7 @@ final class TimelineCopyService {
 				'week_number'    => $prompt['week_number'],
 				'day_offset'     => $prompt['day_offset'],
 				'audience'       => $prompt['audience'],
+				'prompt_type'    => PromptRepository::type_of( $prompt ), // D-21: a copied Notice stays a Notice.
 				'subject'        => $prompt['subject'],
 				'body'           => $prompt['body'],
 				'attachments'    => $this->decode_json_array( $prompt['attachments'] ?? null ),

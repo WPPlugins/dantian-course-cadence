@@ -12,9 +12,10 @@
  * @module components/timeline/TimelineEditModal
  */
 
-const { createElement } = wp.element;
+const { createElement, useRef, useState } = wp.element;
 const { __ } = wp.i18n;
 import { Dialog } from '../Dialog.js';
+import { DiscardDialog } from '../DiscardDialog.js';
 import { TimelineForm } from './TimelineForm.js';
 
 /**
@@ -38,12 +39,30 @@ export const TimelineEditModal = ({
 	onClose,
 	returnFocus,
 	fallbackFocus,
-}) =>
-	createElement(
+}) => {
+	// What the form holds right now, written by TimelineForm on every render.
+	const formStateRef = useRef({ dirty: false, submitting: false });
+	const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+
+	// Escape, backdrop, the close button and Cancel all land here. A save in
+	// flight is not dismissed under itself; changed values ask first.
+	const requestClose = () => {
+		const { dirty, submitting } = formStateRef.current;
+		if (submitting) {
+			return;
+		}
+		if (dirty) {
+			setConfirmingDiscard(true);
+			return;
+		}
+		onClose();
+	};
+
+	return createElement(
 		Dialog,
 		{
 			labelledBy: 'dcc-timeline-edit-modal-title',
-			onClose: () => onClose(),
+			onClose: requestClose,
 			returnFocus,
 			fallbackFocus,
 		},
@@ -59,7 +78,7 @@ export const TimelineEditModal = ({
 				'button',
 				{
 					className: 'dcc-modal-close',
-					onClick: () => onClose(),
+					onClick: requestClose,
 					'aria-label': __('Close modal', 'dantian-course-cadence'),
 					type: 'button',
 				},
@@ -72,9 +91,23 @@ export const TimelineEditModal = ({
 			createElement(TimelineForm, {
 				courseId,
 				onSuccess,
-							putJSON,
+				putJSON,
 				editingTimeline,
-				onCancel: () => onClose(),
+				onSaved: onClose,
+				onCancel: requestClose,
+				stateRef: formStateRef,
 			})
-		)
+		),
+		confirmingDiscard &&
+			createElement(DiscardDialog, {
+				idPrefix: 'dcc-timeline-edit',
+				title: __(
+					'Discard your changes to this timeline?',
+					'dantian-course-cadence'
+				),
+				confirmLabel: __('Discard changes', 'dantian-course-cadence'),
+				onKeep: () => setConfirmingDiscard(false),
+				onDiscard: onClose,
+			})
 	);
+};

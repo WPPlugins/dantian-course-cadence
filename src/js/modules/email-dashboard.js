@@ -55,6 +55,7 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 		// Persistent live regions must exist before the first announcement.
 		ensureLiveRegions();
 		initDispatchTrigger();
+		initSessionPlanSend();
 		initCatchupModal();
 	}
 
@@ -162,7 +163,7 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 				const card = failedEl.closest('.dcc-kpi-card');
 				if (card) {
 					card.classList.toggle('dcc-kpi-card--error', stats.failed > 0);
-					card.classList.toggle('dcc-kpi-card--success', stats.failed <= 0);
+					card.classList.toggle('dcc-kpi-card--neutral', stats.failed <= 0);
 				}
 			}
 		}
@@ -222,6 +223,60 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 		if (confirmCancelBtn) {
 			confirmCancelBtn.addEventListener('click', hideConfirm);
 		}
+	}
+
+	/**
+	 * "Send one trainer this week's guidance" (D-13): one POST for the picked
+	 * course and trainer. The server's sentence says whether it was sent, was
+	 * already held, or why not; it is shown and announced either way.
+	 */
+	function initSessionPlanSend() {
+		const btn = document.getElementById('dcc-send-session-plan');
+		const pick = document.getElementById('dcc-session-plan-pick');
+		const result = document.getElementById('dcc-session-plan-result');
+		const d = readModuleData('dhcc-email-dashboard');
+		const i18n = d && d.i18n;
+		if (!btn || !pick || !result || !i18n) {
+			return;
+		}
+
+		function show(msg, ok) {
+			result.textContent = msg;
+			result.className = ok
+				? 'notice notice-success inline'
+				: 'notice notice-error inline';
+			result.style.display = '';
+			announce(msg, ok ? 'polite' : 'assertive');
+		}
+
+		btn.addEventListener('click', function () {
+			const [courseId, trainerId] = String(pick.value).split(':');
+			if (!courseId || !trainerId) {
+				return;
+			}
+			btn.disabled = true;
+			btn.setAttribute('aria-busy', 'true');
+			result.style.display = 'none';
+			makeClient(btn.dataset.ajaxurl, i18n)
+				.post('dhcc_send_session_plan', {
+					_ajax_nonce: btn.dataset.nonce,
+					course_id: courseId,
+					trainer_id: trainerId,
+				})
+				.then(function (data) {
+					show(
+						data && data.message ? data.message : i18n.unknownResponse,
+						true
+					);
+				})
+				.catch(function (error) {
+					show(failureMessage(error, i18n.networkError), false);
+				})
+				.finally(function () {
+					btn.disabled = false;
+					btn.removeAttribute('aria-busy');
+				});
+		});
 	}
 
 	function initCatchupModal() {
@@ -416,7 +471,11 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 			const token = studentGate.next();
 			ajax.post(
 				'dhcc_get_course_students',
-				{ course_id: courseId, _ajax_nonce: d.studentNonce },
+				{
+					course_id: courseId,
+					include_opted_out: 1,
+					_ajax_nonce: d.studentNonce,
+				},
 				{ signal: token.signal }
 			)
 				.then(function (res) {
@@ -435,7 +494,10 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 						res.forEach(function (s) {
 							const o = document.createElement('option');
 							o.value = s.id;
-							o.textContent = s.name;
+							// Listed so that choosing them shows why nothing can be sent (R-04).
+							o.textContent = s.opted_out
+								? d.i18n.optedOutStudent.replace('%s', () => s.name)
+								: s.name;
 							studentSelect.appendChild(o);
 						});
 					} else {
@@ -443,6 +505,9 @@ import { createLatestGate, createAjaxClient, SESSION_EXPIRED_CODE } from 'dhcc-a
 						empty.disabled = true;
 						empty.textContent = d.i18n.noStudents;
 						studentSelect.appendChild(empty);
+						// The option is hidden until the list is opened, so say it here too.
+						showMessage([d.i18n.noStudents, d.i18n.enrolHelp].filter(Boolean).join(' '), false);
+						msgEl.className = 'notice notice-warning inline';
 					}
 				})
 				.catch(function (error) {

@@ -18,6 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/BaseRestController.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/RestNamespace.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionLinkService.php';
 
 /**
  * Prompt REST controller.
@@ -70,6 +71,14 @@ final class PromptRestController extends BaseRestController {
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_text_field',
 						'validate_callback' => [ $this, 'validate_audience' ],
+					],
+					// D-21/D-31: an allow-list, so an unknown type is a 400; the repository still
+					// stores a Notice only on a trainer prompt (D-23). Optional: absent keeps the type.
+					'prompt_type'    => [
+						'required'          => false,
+						'type'              => 'string',
+						'enum'              => [ PromptRepository::TYPE_GUIDANCE, PromptRepository::TYPE_NOTICE ],
+						'validate_callback' => 'rest_validate_request_arg',
 					],
 					// maxLength is the varchar(255) column (PromptContent::SUBJECT_MAX_LENGTH). An arg with its
 					// own sanitize_callback is only schema-checked when rest_validate_request_arg is named.
@@ -126,6 +135,14 @@ final class PromptRestController extends BaseRestController {
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_text_field',
 						'validate_callback' => [ $this, 'validate_audience' ],
+					],
+					// D-21/D-31: an allow-list, so an unknown type is a 400; the repository still
+					// stores a Notice only on a trainer prompt (D-23). Optional: absent keeps the type.
+					'prompt_type'    => [
+						'required'          => false,
+						'type'              => 'string',
+						'enum'              => [ PromptRepository::TYPE_GUIDANCE, PromptRepository::TYPE_NOTICE ],
+						'validate_callback' => 'rest_validate_request_arg',
 					],
 					// maxLength is the varchar(255) column (PromptContent::SUBJECT_MAX_LENGTH). An arg with its
 					// own sanitize_callback is only schema-checked when rest_validate_request_arg is named.
@@ -243,6 +260,11 @@ final class PromptRestController extends BaseRestController {
 						'sanitize_callback' => 'absint',
 						'validate_callback' => [ $this, 'validate_positive_int' ],
 					],
+					// 1.1.0 (D-31): send it again in the later week. Administrators only (D-32).
+					'resend'        => [
+						'type'    => 'boolean',
+						'default' => false,
+					],
 				],
 			]
 		);
@@ -353,6 +375,13 @@ final class PromptRestController extends BaseRestController {
 	 * they can; administrators are exempt from the lock) and `lock_kind` ('delivered'|'past'|'',
 	 * the kind of lock behind that sentence, so the admin UI can word it for its own reader). The state is worked out once per
 	 * request, one read of the sent weeks and one date per distinct week, never per prompt.
+	 * D-44 (1.1.0) adds `sent` (someone was sent this timeline's week, Rolling included) and
+	 * `send_date`, `send_past`, `received`, `recipients`, filled in for a fixed timeline (null, false,
+	 * 0 and 0 on Rolling): `send_date` (the week's dispatch, site-local
+	 * Y-m-d H:i:s, from TimelineService::dispatch_at_for_week(); null when no dispatch sends it),
+	 * `send_past` (that dispatch time has passed, in site time, so the list words it in the past),
+	 * and `received` of `recipients` (the class's
+	 * current recipients for that week's audiences, and how many of them were sent it). Counts only.
 	 *
 	 * @param WP_REST_Request $request REST request.
 	 * @return WP_REST_Response REST response.
@@ -368,6 +397,7 @@ final class PromptRestController extends BaseRestController {
 					'id'              => (int) $prompt['id'],
 					'week'            => (int) $prompt['week_number'],
 					'audience'        => $prompt['audience'],
+					'prompt_type'     => PromptRepository::type_of( $prompt ),
 					'subject'         => $prompt['subject'],
 					'body'            => $prompt['body'],
 					'day_offset'      => (int) $prompt['day_offset'],
@@ -375,10 +405,17 @@ final class PromptRestController extends BaseRestController {
 					'attachments'     => (array) json_decode( $prompt['attachments'] ?? '[]', true ),
 					'placeholders'    => (array) json_decode( $prompt['placeholders'] ?? '[]', true ),
 					'linked_lessons'  => (array) json_decode( $prompt['linked_lessons'] ?? '[]', true ),
+					'session_link'    => SessionLinkService::link_of( $prompt ),
 					'week_start'      => $week_state[ (int) $prompt['week_number'] ]['week_start'] ?? null,
 					'is_current_week' => $week_state[ (int) $prompt['week_number'] ]['is_current_week'] ?? false,
 					'lock_reason'     => $week_state[ (int) $prompt['week_number'] ]['lock_reason'] ?? '',
 					'lock_kind'       => $week_state[ (int) $prompt['week_number'] ]['lock_kind'] ?? '',
+					'send_date'       => $week_state[ (int) $prompt['week_number'] ]['send_date'] ?? null,
+					'send_past'       => $week_state[ (int) $prompt['week_number'] ]['send_past'] ?? false,
+					'send_paused'     => $week_state[ (int) $prompt['week_number'] ]['send_paused'] ?? false,
+					'sent'            => $week_state[ (int) $prompt['week_number'] ]['sent'] ?? false,
+					'received'        => $week_state[ (int) $prompt['week_number'] ]['received'] ?? 0,
+					'recipients'      => $week_state[ (int) $prompt['week_number'] ]['recipients'] ?? 0,
 				],
 				$prompts
 			)
@@ -394,7 +431,7 @@ final class PromptRestController extends BaseRestController {
 	 *
 	 * @param array|null $timeline Timeline row, or null when it does not exist.
 	 * @param array      $prompts  Prompt rows of the timeline.
-	 * @return array<int, array{week_start: string|null, is_current_week: bool, lock_reason: string, lock_kind: string}> State keyed by week number.
+	 * @return array<int, array{week_start: string|null, is_current_week: bool, lock_reason: string, lock_kind: string, sent: bool, send_date?: string|null, send_past?: bool, send_paused?: bool, received?: int, recipients?: int}> State keyed by week number; the last five only for a fixed timeline.
 	 */
 	private function week_state_for_prompts( ?array $timeline, array $prompts ): array {
 		if ( ! $timeline || ! $prompts ) {
@@ -403,7 +440,11 @@ final class PromptRestController extends BaseRestController {
 
 		$is_rolling = TimelineService::is_rolling( $timeline );
 		$current    = $is_rolling ? 0 : $this->timeline_service->calculate_week_number( $timeline, current_time( 'Y-m-d' ) );
-		$sent_weeks = $is_rolling ? [] : ( new EmailTrackingService() )->get_sent_weeks_for_course( (int) $timeline['course_id'] );
+		$sent_users = ( new EmailTrackingRepository() )->get_sent_users_by_week( (int) $timeline['id'] );
+		$delivery   = $is_rolling ? null : $this->delivery_by_week( $timeline, $prompts, $sent_users );
+		$now        = current_time( 'mysql' );
+		$meta       = json_decode( $timeline['meta'] ?? '{}', true );
+		$paused     = is_array( $meta ) && ! empty( $meta['email_paused'] );
 
 		$state = [];
 		foreach ( $prompts as $prompt ) {
@@ -417,12 +458,69 @@ final class PromptRestController extends BaseRestController {
 			$state[ $week ] = [
 				'week_start'      => $start ? $start->format( 'Y-m-d' ) : null,
 				'is_current_week' => ! $is_rolling && $current === $week,
-				'lock_reason'     => PromptEditService::lock_reason_for_timeline( $timeline, $week, max( 1, $current ), isset( $sent_weeks[ $week ] ) ),
-				'lock_kind'       => PromptEditService::lock_kind_for_timeline( $timeline, $week, max( 1, $current ), isset( $sent_weeks[ $week ] ) ),
+				'lock_reason'     => PromptEditService::lock_reason_for_timeline( $timeline, $week, max( 1, $current ), ! empty( $sent_users[ $week ] ) ),
+				'lock_kind'       => PromptEditService::lock_kind_for_timeline( $timeline, $week, max( 1, $current ), ! empty( $sent_users[ $week ] ) ),
 			];
+			// D-44: `sent` for every timeline (the edit dialog warns on a Rolling week too); the
+			// date and the counts only for a fixed one, whose weeks have one shared dispatch.
+			$state[ $week ]['sent'] = ! empty( $sent_users[ $week ] );
+			if ( null !== $delivery ) {
+				$send_date       = $this->timeline_service->dispatch_at_for_week( $timeline, $week );
+				$state[ $week ] += [
+					'send_date'   => $send_date,
+					'send_past'   => null !== $send_date && $send_date <= $now,
+					// The timeline's email is paused: no week has a dispatch until it resumes.
+					'send_paused' => $paused,
+					'received'    => count( array_intersect_key( $delivery['sent'][ $week ] ?? [], $delivery['recipients'][ $week ] ) ),
+					'recipients'  => count( $delivery['recipients'][ $week ] ),
+				];
+			}
 		}
 
 		return $state;
+	}
+
+	/**
+	 * D-44: per week of a fixed timeline, who was sent it (one ledger read for the timeline) and
+	 * who its recipients are now: the class's students when the week has a student prompt, its
+	 * trainers when it has a trainer prompt, less anyone opted out, as the weekly dispatch counts them.
+	 *
+	 * @param array $timeline Timeline row.
+	 * @param array $prompts  Prompt rows of the timeline.
+	 * @param array $sent     EmailTrackingRepository::get_sent_users_by_week() for the timeline.
+	 * @return array{sent: array<int, array<int, true>>, recipients: array<int, array<int, true>>}
+	 */
+	private function delivery_by_week( array $timeline, array $prompts, array $sent ): array {
+		$course_id = (int) $timeline['course_id'];
+		$email     = new EmailService();
+		$students  = $email->get_users_for_course( $course_id, 'student' );
+		$trainers  = $email->get_users_for_course( $course_id, 'trainer' );
+		$everyone  = array_values( array_unique( array_merge( $students, $trainers ) ) );
+		if ( [] !== $everyone ) {
+			update_meta_cache( 'user', $everyone );
+		}
+		$students = array_fill_keys( array_filter( $students, static fn( int $uid ): bool => ! EmailPrefsAjaxHandler::is_opted_out( $uid, $course_id ) ), true );
+		$trainers = array_fill_keys( array_filter( $trainers, static fn( int $uid ): bool => ! EmailPrefsAjaxHandler::is_trainer_opted_out( $uid, EmailPrefsAjaxHandler::TRAINER_WEEKLY_GUIDANCE ) ), true );
+
+		$audiences = [];
+		foreach ( $prompts as $prompt ) {
+			$week = (int) $prompt['week_number'];
+			if ( in_array( $prompt['audience'], [ 'student', 'both' ], true ) ) {
+				$audiences[ $week ]['student'] = true;
+			}
+			if ( in_array( $prompt['audience'], [ 'trainer', 'both' ], true ) ) {
+				$audiences[ $week ]['trainer'] = true;
+			}
+		}
+		$recipients = [];
+		foreach ( $audiences as $week => $for ) {
+			$recipients[ $week ] = ( isset( $for['student'] ) ? $students : [] ) + ( isset( $for['trainer'] ) ? $trainers : [] );
+		}
+
+		return [
+			'sent'       => $sent,
+			'recipients' => $recipients,
+		];
 	}
 
 	/**
@@ -468,13 +566,16 @@ final class PromptRestController extends BaseRestController {
 				// Nothing renders from placeholders and the route does not accept them.
 				'placeholders'   => [],
 				'linked_lessons' => $this->sanitize_linked_lessons( $request->get_param( 'linked_lessons' ), (int) $timeline['course_id'] ),
+				'prompt_type'    => (string) $request->get_param( 'prompt_type' ),
 			]
 		);
 
 		if ( ! $prompt_id ) {
 			return new WP_Error(
 				'prompt_save_failed',
-				__( 'Unable to save the prompt. Check there are no database constraints blocking this timeline.', 'dantian-course-cadence' ),
+				'' !== (string) get_option( 'dhcc_migration_incomplete', '' )
+					? self::incomplete_update_message()
+					: __( 'Unable to save the prompt. Check there are no database constraints blocking this timeline.', 'dantian-course-cadence' ),
 				[ 'status' => 500 ]
 			);
 		}
@@ -545,30 +646,43 @@ final class PromptRestController extends BaseRestController {
 		$attachments = $request->get_param( 'attachments' );
 		$audience    = $request->get_param( 'audience' );
 
+		$fields = [
+			'timeline_id'    => (int) $request->get_param( 'timeline_id' ),
+			'week_number'    => (int) $request->get_param( 'week_number' ),
+			'day_offset'     => (int) $request->get_param( 'day_offset' ),
+			'audience'       => sanitize_text_field( $audience ),
+			'subject'        => $request->get_param( 'subject' ),
+			'body'           => $request->get_param( 'body' ),
+			'attachments'    => is_array( $attachments ) ? $attachments : [],
+			'linked_lessons' => $this->sanitize_linked_lessons( $request->get_param( 'linked_lessons' ), $course_id, $this->sanitize_json_field( $existing_prompt['linked_lessons'] ?? [] ) ),
+		];
+		// D-21: an update that does not name the type keeps it (an older editor, a partial client).
+		if ( null !== $request->get_param( 'prompt_type' ) ) {
+			$fields['prompt_type'] = (string) $request->get_param( 'prompt_type' );
+		}
+
 		// F1: snapshot and write as one unit, so a failed write leaves no version row.
-		$updated = $this->version_service->update_with_snapshot(
-			$prompt_id,
-			[
-				'timeline_id'    => (int) $request->get_param( 'timeline_id' ),
-				'week_number'    => (int) $request->get_param( 'week_number' ),
-				'day_offset'     => (int) $request->get_param( 'day_offset' ),
-				'audience'       => sanitize_text_field( $audience ),
-				'subject'        => $request->get_param( 'subject' ),
-				'body'           => $request->get_param( 'body' ),
-				'attachments'    => is_array( $attachments ) ? $attachments : [],
-				'linked_lessons' => $this->sanitize_linked_lessons( $request->get_param( 'linked_lessons' ), $course_id ),
-			]
-		);
+		$updated = $this->version_service->update_with_snapshot( $prompt_id, $fields );
 
 		if ( ! $updated ) {
 			return new WP_Error(
 				'prompt_update_failed',
-				__( 'Unable to update the prompt.', 'dantian-course-cadence' ),
+				'' !== (string) get_option( 'dhcc_migration_incomplete', '' )
+					? self::incomplete_update_message()
+					: __( 'Unable to update the prompt.', 'dantian-course-cadence' ),
 				[ 'status' => 500 ]
 			);
 		}
 
 		return rest_ensure_response( [ 'updated' => true ] );
+	}
+
+	/**
+	 * Why a save failed while the plugin's database update is incomplete (D-35): a Notice needs
+	 * the DB v2 column, and the admin notice already names the failing step.
+	 */
+	private static function incomplete_update_message(): string {
+		return __( 'Unable to save the prompt: the plugin\'s database update has not completed, so a Notice cannot be stored yet. Ordinary prompts still save. An administrator can see the database update notice in the dashboard.', 'dantian-course-cadence' );
 	}
 
 	/**
@@ -584,6 +698,15 @@ final class PromptRestController extends BaseRestController {
 		$locked = $this->reject_trainer_locked_week( $prompt_id );
 		if ( $locked ) {
 			return $locked;
+		}
+
+		// Only an administrator reaches this for a missing id (check_prompt_permission() refuses the rest).
+		if ( ! $this->permitted_prompt( $prompt_id ) ) {
+			return new WP_Error(
+				'prompt_not_found',
+				__( 'The specified prompt does not exist.', 'dantian-course-cadence' ),
+				[ 'status' => 404 ]
+			);
 		}
 
 		$deleted = $this->prompt_service->delete_prompt( $prompt_id );
@@ -710,6 +833,12 @@ final class PromptRestController extends BaseRestController {
 		$prompt_id     = (int) $request->get_param( 'prompt_id' );
 		$target_week   = (int) $request->get_param( 'target_week' );
 		$expected_week = (int) $request->get_param( 'expected_week' );
+		$resend        = (bool) $request->get_param( 'resend' );
+
+		// D-32: sending a prompt again is a delivery decision, kept to administrators.
+		if ( $resend && ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error( 'dhcc_resend_forbidden', __( 'Only an administrator can send a prompt again.', 'dantian-course-cadence' ), [ 'status' => rest_authorization_required_code() ] );
+		}
 
 		// D-4: an instructor cannot move a prompt out of, or into, a sent or past week.
 		$locked = $this->reject_trainer_locked_week( $prompt_id );
@@ -722,7 +851,7 @@ final class PromptRestController extends BaseRestController {
 			return $locked;
 		}
 
-		$result = $this->prompt_service->move_prompt( $prompt_id, $target_week, $expected_week );
+		$result = $this->prompt_service->move_prompt( $prompt_id, $target_week, $expected_week, $resend );
 
 		if ( is_array( $result ) ) {
 			return rest_ensure_response( $result );
@@ -756,6 +885,22 @@ final class PromptRestController extends BaseRestController {
 			'move_failed'                 => [
 				500,
 				__( 'Unable to move the prompt. No changes were made.', 'dantian-course-cadence' ),
+			],
+			'resend_not_later'            => [
+				422,
+				__( 'A prompt can be sent again only when it moves to a later week.', 'dantian-course-cadence' ),
+			],
+			'resend_legacy_rows'          => [
+				422,
+				__( 'This prompt cannot be sent again: its week has delivery records from before the tracking upgrade that cannot be tied to just this prompt. Move it without sending it again.', 'dantian-course-cadence' ),
+			],
+			'resend_rolling'              => [
+				422,
+				__( 'A prompt on a rolling timeline cannot be sent again: each student has their own week. Move it without sending it again.', 'dantian-course-cadence' ),
+			],
+			'resend_target_dispatched'    => [
+				422,
+				__( 'That week’s emails have already gone out, so the prompt cannot be sent again with them. Move it without sending it again.', 'dantian-course-cadence' ),
 			],
 		];
 

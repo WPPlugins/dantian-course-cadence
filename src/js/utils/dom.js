@@ -315,6 +315,9 @@ const LIVE_REGION_DELAY = 50;
 // One pending write per region, so a later announce() supersedes an earlier one.
 const liveRegionTimers = { polite: null, assertive: null };
 
+/** The last message each region was given, so a finished one can be taken back. */
+const liveRegionMessages = { polite: '', assertive: '' };
+
 /**
  * Whether an open dialog is modal (everything outside it is inert).
  *
@@ -506,9 +509,29 @@ export const announce = (message, politeness = 'polite') => {
 	const fresh = regions.polite.created || regions.assertive.created;
 
 	region.textContent = '';
+	liveRegionMessages[level] = message;
 	clearTimeout(liveRegionTimers[level]);
 	liveRegionTimers[level] = setTimeout(
 		() => writeLiveRegion(level, message),
 		fresh ? LIVE_REGION_FRESH_DELAY : LIVE_REGION_DELAY
 	);
+};
+
+/**
+ * Take a finished "Loading…" note back out of a live region, or stop it before it is spoken.
+ *
+ * Only that message is cleared: a later one in the same region stays.
+ *
+ * @param {string} message    - The message that was announced
+ * @param {string} politeness - 'polite' (default) or 'assertive'
+ */
+export const retractAnnouncement = (message, politeness = 'polite') => {
+	const level = politeness === 'assertive' ? 'assertive' : 'polite';
+	if (liveRegionMessages[level] !== message || !document.body) {
+		return;
+	}
+	liveRegionMessages[level] = '';
+	clearTimeout(liveRegionTimers[level]);
+	liveRegionTimers[level] = null;
+	getLiveRegions()[level].region.textContent = '';
 };

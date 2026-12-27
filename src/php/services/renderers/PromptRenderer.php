@@ -49,7 +49,6 @@ final class PromptRenderer {
 	 *
 	 * @param array  $prompts Prompts.
 	 * @param array  $context Context.
-	 * @param string $course_name Course name.
 	 * @param bool   $show_edit_buttons Show edit buttons.
 	 * @param string $lock_reason Human-readable reason the edit control is locked, shown next to
 	 *                            a disabled button when $show_edit_buttons is false. Leave empty
@@ -58,7 +57,7 @@ final class PromptRenderer {
 	 *                              one below the section heading that holds the list, so the outline never
 	 *                              skips a level: 4 under an h3 section, 5 under an h4 section.
 	 */
-	public function render( array $prompts, array $context, string $course_name = '', bool $show_edit_buttons = false, string $lock_reason = '', int $subject_level = 4 ): string {
+	public function render( array $prompts, array $context, bool $show_edit_buttons = false, string $lock_reason = '', int $subject_level = 4 ): string {
 		$output        = '';
 		$subject_level = max( 2, min( 6, $subject_level ) );
 
@@ -84,16 +83,20 @@ final class PromptRenderer {
 			$body        = $this->prompt_service->render_prompt_body( $prompt, $context, $subject_level + 1 );
 			$attachments = $this->prompt_service->get_attachments( $prompt );
 
-			$course_badge = '';
-			if ( $course_name ) {
-				$course_badge = sprintf(
-					'<span class="dcc-course-badge">%s</span>',
-					esc_html( $course_name )
+			// The class is not named here: every list sits under its class's own heading (S-11).
+			$type_badge = '';
+
+			// DB v2 (D-21, D-36): a trainer Notice says so in words beside its subject.
+			if ( PromptRepository::TYPE_NOTICE === PromptRepository::type_of( $prompt ) ) {
+				$type_badge = sprintf(
+					'<span class="dcc-badge dcc-badge--small dcc-badge--error dcc-prompt__type">%s</span>',
+					esc_html__( 'Notice', 'dantian-course-cadence' )
 				);
 			}
 
-			// Suggestion status badge for trainers.
+			// Suggestion status badge for trainers, and the reviewer's reason for a rejection (M10).
 			$suggestion_badge = '';
+			$review_note      = '';
 			if ( $is_trainer_view && isset( $edit_statuses[ (int) $prompt['id'] ] ) ) {
 				$status      = $edit_statuses[ (int) $prompt['id'] ]['status'];
 				$reviewed_at = $edit_statuses[ (int) $prompt['id'] ]['reviewed_at'];
@@ -134,6 +137,15 @@ final class PromptRenderer {
 					esc_attr( $badge_class ),
 					esc_html( $badge_label[ $status ] ?? ucfirst( $status ) )
 				);
+
+				$reject_note = $edit_statuses[ (int) $prompt['id'] ]['reject_note'];
+				if ( '' !== $reject_note ) {
+					$review_note = sprintf(
+						'<p class="dcc-review-note"><strong>%1$s</strong> %2$s</p>',
+						esc_html__( 'Why it was not approved:', 'dantian-course-cadence' ),
+						nl2br( esc_html( $reject_note ) )
+					);
+				}
 			}
 
 			$edit_button = '';
@@ -196,6 +208,7 @@ final class PromptRenderer {
                         %5$s
                         %6$s
                     </header>
+                    %10$s
                     <div class="dcc-prompt-body">%7$s</div>
                     %8$s
                     %9$s
@@ -204,11 +217,12 @@ final class PromptRenderer {
 				$prompt['id'],
 				$subject_level,
 				esc_html( $subject ),
-				$course_badge,
+				$type_badge,
 				$suggestion_badge,
 				wpautop( $body ),
 				$this->render_attachments( $attachments ),
-				$actions
+				$actions,
+				$review_note
 			);
 		}
 

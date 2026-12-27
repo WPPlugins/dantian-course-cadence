@@ -36,9 +36,13 @@ final class PendingCatchupPanel {
 	 * all-clear line at zero. The one source for the page render and for live_counts().
 	 *
 	 * @param int $students Students behind and sendable now.
+	 * @param int $queued   Students behind whose automatic catch-up is queued: with any, nobody says "caught up".
 	 * @return string Plain text.
 	 */
-	public static function heading_text( int $students ): string {
+	public static function heading_text( int $students, int $queued = 0 ): string {
+		if ( $students < 1 && $queued > 0 ) {
+			return self::queued_text( $queued );
+		}
 		if ( $students < 1 ) {
 			return __( 'Everyone is caught up on guidance emails.', 'dantian-course-cadence' );
 		}
@@ -51,6 +55,25 @@ final class PendingCatchupPanel {
 				'dantian-course-cadence'
 			),
 			$students
+		);
+	}
+
+	/**
+	 * The line for students whose automatic catch-up is queued.
+	 *
+	 * @param int $queued Students with a queued catch-up; at least 1.
+	 * @return string Plain text.
+	 */
+	private static function queued_text( int $queued ): string {
+		return sprintf(
+			/* translators: %d: number of students whose automatic catch-up email is queued */
+			_n(
+				'%d automatic catch-up queued. It goes out on its own; there is nothing to send.',
+				'%d automatic catch-ups queued. They go out on their own; there is nothing to send.',
+				$queued,
+				'dantian-course-cadence'
+			),
+			$queued
 		);
 	}
 
@@ -89,6 +112,59 @@ final class PendingCatchupPanel {
 	}
 
 	/**
+	 * The texts of one course's block: its line, its disclosure, and the line once nobody is behind (S-19).
+	 *
+	 * Shared by the page render and the REST responses, so the block can follow a send or a dismissal.
+	 *
+	 * @param array $row One course of get_pending_totals().
+	 * @return array{line:string,listed:string,clear:string} Plain text.
+	 */
+	private static function course_labels( array $row ): array {
+		$students = (int) $row['total_students'];
+		$queued   = (int) ( $row['total_queued'] ?? 0 );
+		/* translators: %d: number of students behind in this course */
+		$students_label = sprintf( _n( '%d student', '%d students', $students, 'dantian-course-cadence' ), $students );
+		/* translators: %d: number of students listed for this course */
+		$listed_label = sprintf( _n( '%d student', '%d students', $students + $queued, 'dantian-course-cadence' ), $students + $queued );
+		if ( $queued > 0 ) {
+			$students_label = sprintf(
+				/* translators: 1: students-to-send label (e.g. "3 students"), 2: number of students whose automatic catch-up is queued */
+				_n( '%1$s · %2$d queued automatically', '%1$s · %2$d queued automatically', $queued, 'dantian-course-cadence' ),
+				$students_label,
+				$queued
+			);
+		}
+		return [
+			'line'   => sprintf(
+				/* translators: 1: course title, 2: weeks-behind label (e.g. "Week 3" or "Weeks 3, 4"), 3: students-affected label (e.g. "5 students"). The middle dot separates two lists that would otherwise run together — "Weeks 1, 2, 3, 4, 4 students" reads ambiguously. */
+				__( '%1$s — %2$s · %3$s', 'dantian-course-cadence' ),
+				$row['course_name'],
+				sprintf(
+					/* translators: %s: comma-separated list of week numbers */
+					_n( 'Week %s', 'Weeks %s', count( $row['weeks'] ), 'dantian-course-cadence' ),
+					implode( ', ', array_map( 'strval', $row['weeks'] ) )
+				),
+				$students_label
+			),
+			/* The table lists the queued students too (R12), so its disclosure counts every row. */
+			'listed' => sprintf(
+				/* translators: %s: number-of-students label, e.g. "5 students" */
+				__( 'Show which students (%s)', 'dantian-course-cadence' ),
+				$listed_label
+			),
+			'clear'  => $queued > 0
+				? sprintf(
+					/* translators: 1: course title, 2: number of students whose automatic catch-up is queued */
+					_n( '%1$s — nothing for you to send · %2$d queued automatically', '%1$s — nothing for you to send · %2$d queued automatically', $queued, 'dantian-course-cadence' ),
+					$row['course_name'],
+					$queued
+				)
+				/* translators: %s: course title */
+				: sprintf( __( '%s — everyone is caught up', 'dantian-course-cadence' ), $row['course_name'] ),
+		];
+	}
+
+	/**
 	 * The live behind-count and every already-translated string that shows it, for the REST
 	 * responses the Overview panel acts through (R2-06). The client swaps the text in; it never
 	 * pluralises, because a script module has no `_n()` and some locales have more than two forms.
@@ -99,7 +175,7 @@ final class PendingCatchupPanel {
 	 *
 	 * @param PendingCatchupService $service   Calculator (its totals are cached).
 	 * @param int[]|null            $scope_ids The Overview filter's class IDs; null when unfiltered.
-	 * @return array{students:int,heading:string,scoped_students:int,kpi_value:string,kpi_label:string,kpi_state:string,kpi_url:string,kpi_aria:string,badge_visible:string,badge_spoken:string}
+	 * @return array{students:int,heading:string,scoped_students:int,kpi_value:string,kpi_label:string,kpi_state:string,kpi_url:string,kpi_aria:string,badge_visible:string,badge_spoken:string,courses:array<int,array{line:string,listed:string,clear:string}>}
 	 */
 	public static function live_counts( PendingCatchupService $service, ?array $scope_ids = null ): array {
 		$totals   = $service->get_pending_totals();
@@ -113,7 +189,7 @@ final class PendingCatchupPanel {
 
 		return [
 			'students'        => $students,
-			'heading'         => self::heading_text( $students ),
+			'heading'         => self::heading_text( $students, (int) ( $totals['total_queued'] ?? 0 ) ),
 			'scoped_students' => $scoped,
 			'kpi_value'       => number_format_i18n( $scoped ),
 			'kpi_label'       => $label,
@@ -128,6 +204,7 @@ final class PendingCatchupPanel {
 			),
 			'badge_visible'   => $badge['visible'],
 			'badge_spoken'    => $badge['spoken'],
+			'courses'         => array_map( [ self::class, 'course_labels' ], array_column( $totals['courses'] ?? [], null, 'course_id' ) ),
 		];
 	}
 
@@ -174,22 +251,12 @@ final class PendingCatchupPanel {
 		if ( $total_queued < 1 && ( $total_students < 1 || empty( $totals['courses'] ) ) ) {
 			return;
 		}
-		$queued_text = sprintf(
-			/* translators: %d: number of students whose automatic catch-up email is queued */
-			_n(
-				'%d automatic catch-up queued. It goes out on its own; there is nothing to send.',
-				'%d automatic catch-ups queued. They go out on their own; there is nothing to send.',
-				$total_queued,
-				'dantian-course-cadence'
-			),
-			$total_queued
-		);
 		if ( $total_students < 1 || empty( $totals['courses'] ) ) {
 			// Only queued students: say so, and offer no Send or Review & send.
 			echo '<section class="dcc-settings-panel dcc-pending-catchups" id="dcc-pending-catchups" tabindex="-1" aria-labelledby="dcc-pending-catchups-title">';
 			printf(
 				'<div class="dcc-pending-banner"><span class="dcc-pending-banner__text" id="dcc-pending-catchups-title" data-dcc-count="heading">%s</span></div>',
-				esc_html( $queued_text )
+				esc_html( self::heading_text( 0, $total_queued ) )
 			);
 			echo '</section>';
 			return;
@@ -205,15 +272,17 @@ final class PendingCatchupPanel {
 		// contract (the wp_rest nonce and REST root for the send/dismiss routes)
 		// rides the module data filter.
 		$catchup_module_payload = [
-			'restNonce' => wp_create_nonce( 'wp_rest' ),
-			'restRoot'  => rest_url( 'dhcc/v1/' ),
+			'restNonce'      => wp_create_nonce( 'wp_rest' ),
+			'restRoot'       => rest_url( 'dhcc/v1/' ),
+			'sessionExpired' => __( 'Your session has expired. Reload the page and try again.', 'dantian-course-cadence' ),
 			// The Overview class filter (null when unfiltered): the REST calls pass it back as `scope`.
-			'scopeIds'  => null === $scope_ids ? null : array_values( array_map( 'intval', $scope_ids ) ),
-			'i18n'      => [
+			'scopeIds'       => null === $scope_ids ? null : array_values( array_map( 'intval', $scope_ids ) ),
+			'i18n'           => [
 				'working'            => __( 'Working…', 'dantian-course-cadence' ),
 				'sent'               => __( 'Catch-up sent.', 'dantian-course-cadence' ),
 				'nothingSent'        => __( 'Nothing was sent. This student has already received these weeks or is no longer eligible.', 'dantian-course-cadence' ),
 				'sendFailed'         => __( 'The email could not be sent. The failed delivery was recorded and will be retried automatically.', 'dantian-course-cadence' ),
+				'listedPlain'        => __( 'Show which students', 'dantian-course-cadence' ),
 				'dismissed'          => __( 'Dismissed — nothing was sent.', 'dantian-course-cadence' ),
 				// R-33: a dismissal is reversible, so the row offers an Undo in place.
 				'undo'               => __( 'Undo', 'dantian-course-cadence' ),
@@ -226,6 +295,7 @@ final class PendingCatchupPanel {
 				/* translators: 1: number of students sent, 2: number of students in the send. */
 				'sendStopped'        => __( 'Sending stopped: %1$d of %2$d sent. Check which catch-ups went out before sending again.', 'dantian-course-cadence' ),
 				'sendStoppedUnknown' => __( 'Sending stopped. Check which catch-ups went out before sending again.', 'dantian-course-cadence' ),
+				'sendExpired'        => __( 'Your session has expired. The send may still be running. Reload the page and check which catch-ups went out before sending again.', 'dantian-course-cadence' ),
 				'sendLost'           => __( 'The send status could not be read. Check which catch-ups went out before sending again.', 'dantian-course-cadence' ),
 				'stillRunning'       => __( 'The send is still running in the background. Check back later to see which catch-ups went out.', 'dantian-course-cadence' ),
 				'alreadyStarting'    => __( 'Another send is already being set up. Try again in a moment.', 'dantian-course-cadence' ),
@@ -248,7 +318,7 @@ final class PendingCatchupPanel {
 		);
 		echo '</div>';
 		if ( $total_queued > 0 ) {
-			printf( '<p class="dcc-pending-queued-total">%s</p>', esc_html( $queued_text ) );
+			printf( '<p class="dcc-pending-queued-total">%s</p>', esc_html( self::queued_text( $total_queued ) ) );
 		}
 		if ( ! $read_only ) {
 			echo '<p class="description">';
@@ -280,33 +350,8 @@ final class PendingCatchupPanel {
 			$review_class    = $is_first_course ? 'button button-primary' : 'button button-secondary';
 			$is_first_course = false;
 			$course_id       = (int) $row['course_id'];
-			$weeks_label     = sprintf(
-				/* translators: %s: comma-separated list of week numbers */
-				_n( 'Week %s', 'Weeks %s', count( $row['weeks'] ), 'dantian-course-cadence' ),
-				implode( ', ', array_map( 'strval', $row['weeks'] ) )
-			);
-			$students_label = sprintf(
-				/* translators: %d: number of students behind in this course */
-				_n( '%d student', '%d students', (int) $row['total_students'], 'dantian-course-cadence' ),
-				(int) $row['total_students']
-			);
-			// The table below lists the queued students too (R12), so its disclosure counts every row.
-			$row_queued   = (int) ( $row['total_queued'] ?? 0 );
-			$listed_label = $students_label;
-			if ( $row_queued > 0 ) {
-				$listed_label = sprintf(
-					/* translators: %d: number of students listed for this course */
-					_n( '%d student', '%d students', (int) $row['total_students'] + $row_queued, 'dantian-course-cadence' ),
-					(int) $row['total_students'] + $row_queued
-				);
-				$students_label = sprintf(
-					/* translators: 1: students-to-send label (e.g. "3 students"), 2: number of students whose automatic catch-up is queued */
-					_n( '%1$s · %2$d queued automatically', '%1$s · %2$d queued automatically', $row_queued, 'dantian-course-cadence' ),
-					$students_label,
-					$row_queued
-				);
-			}
-			$review_url = add_query_arg(
+			$labels          = self::course_labels( $row );
+			$review_url      = add_query_arg(
 				[
 					'page'           => 'dantian-course-cadence-workspace',
 					'dhcc_course_id' => $course_id,
@@ -323,23 +368,16 @@ final class PendingCatchupPanel {
 			// the whole block in <details> would have hidden an affordance that
 			// already existed — regressing the very CTA this finding was about.
 			// Progressive disclosure applies only to the NEW per-student detail.
-			echo '<div class="dcc-pending-course">';
-			$course_line = sprintf(
-				/* translators: 1: course title, 2: weeks-behind label (e.g. "Week 3" or "Weeks 3, 4"), 3: students-affected label (e.g. "5 students"). The middle dot separates two lists that would otherwise run together — "Weeks 1, 2, 3, 4, 4 students" reads ambiguously. */
-				__( '%1$s — %2$s · %3$s', 'dantian-course-cadence' ),
-				$row['course_name'],
-				$weeks_label,
-				$students_label
-			);
+			printf( '<div class="dcc-pending-course" data-dcc-course-id="%d" data-dcc-clear="%s">', (int) $course_id, esc_attr( $labels['clear'] ) );
 			if ( $read_only ) {
 				printf(
 					'<p class="dcc-pending-course__summary"><span class="dcc-pending-course__title">%s</span></p>',
-					esc_html( $course_line )
+					esc_html( $labels['line'] )
 				);
 			} else {
 				printf(
 					'<p class="dcc-pending-course__summary"><span class="dcc-pending-course__title">%s</span> <a class="%s" href="%s">%s<span class="screen-reader-text"> %s</span></a></p>',
-					esc_html( $course_line ),
+					esc_html( $labels['line'] ),
 					esc_attr( $review_class ),
 					esc_url( $review_url ),
 					// No aria-label: it would replace the visible name (WCAG 2.5.3). The
@@ -378,13 +416,7 @@ final class PendingCatchupPanel {
 				);
 				printf(
 					'<summary>%s</summary>',
-					esc_html(
-						sprintf(
-							/* translators: %s: number-of-students label, e.g. "5 students" */
-							__( 'Show which students (%s)', 'dantian-course-cadence' ),
-							$listed_label
-						)
-					)
+					esc_html( $labels['listed'] )
 				);
 				echo '<table class="widefat striped dcc-pending-table">';
 				echo '<thead><tr>';

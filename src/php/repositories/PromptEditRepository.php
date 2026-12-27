@@ -544,7 +544,7 @@ final class PromptEditRepository {
 	/**
 	 * Get the suggestion badge state per prompt for a given user.
 	 *
-	 * Returns prompt_id => [ status, reviewed_at, later_not_approved ] for the suggestion that best
+	 * Returns prompt_id => [ status, reviewed_at, later_not_approved, reject_note ] for the suggestion that best
 	 * describes the live text, chosen in this order:
 	 *  1. the newest pending suggestion;
 	 *  2. else the newest approved suggestion whose text is the prompt's live text (each field the
@@ -553,11 +553,12 @@ final class PromptEditRepository {
 	 *  3. else the newest reviewed suggestion (an approved one that a restore or admin edit has
 	 *     since replaced no longer reads as live).
 	 * Status is pending/approved/rejected; reviewed_at is the UTC review time (D0009), or null
-	 * while the suggestion is pending. One query for the whole list, whatever its size.
+	 * while the suggestion is pending. reject_note is the reviewer's reason for the rejection the badge
+	 * speaks of, or '' (an approval's note is never returned). One query for the whole list, whatever its size.
 	 *
 	 * @param array<int,array<string,mixed>> $prompts Prompt rows as read for the page: each carries id, subject and body (the live text).
 	 * @param int                            $user_id The trainer user ID.
-	 * @return array<int,array{status:string,reviewed_at:?string,later_not_approved:bool}> Map of prompt_id => badge state.
+	 * @return array<int,array{status:string,reviewed_at:?string,later_not_approved:bool,reject_note:string}> Map of prompt_id => badge state.
 	 */
 	public function get_badge_states_for_prompts( array $prompts, int $user_id ): array {
 		$live_text = [];
@@ -581,7 +582,7 @@ final class PromptEditRepository {
 		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; tables bound via %i, suggested_by + dynamic IN list via placeholders generated from integer IDs; caching at the service layer.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, prompt_id, status, reviewed_at, suggested_subject, suggested_body
+				"SELECT id, prompt_id, status, reviewed_at, review_note, suggested_subject, suggested_body
 				 FROM %i
 				 WHERE suggested_by = %d AND prompt_id IN ({$placeholders})
 				 ORDER BY id DESC",
@@ -605,12 +606,12 @@ final class PromptEditRepository {
 			}
 			$reviewed[ $prompt_id ] ??= $row;
 			if ( 'approved' !== $status ) {
-				// A reviewed, unapproved suggestion newer than the approved one found below.
-				$later[ $prompt_id ] = true;
+				// The newest reviewed, unapproved suggestion, when it is newer than the approved one found below.
+				$later[ $prompt_id ] ??= $row;
 				continue;
 			}
 			if ( ! isset( $live[ $prompt_id ] ) && $this->matches_live_text( $row, $live_text[ $prompt_id ] ?? null ) ) {
-				$live[ $prompt_id ] = $row + [ 'later_not_approved' => ! empty( $later[ $prompt_id ] ) ];
+				$live[ $prompt_id ] = $row + [ 'later_not_approved' => $later[ $prompt_id ] ?? null ];
 			}
 		}
 
@@ -620,10 +621,13 @@ final class PromptEditRepository {
 			if ( null === $pick ) {
 				continue;
 			}
+			$later_rejected    = $pick['later_not_approved'] ?? null;
+			$rejected          = 'rejected' === $pick['status'] ? $pick : $later_rejected;
 			$map[ $prompt_id ] = [
 				'status'             => (string) $pick['status'],
 				'reviewed_at'        => isset( $pick['reviewed_at'] ) ? (string) $pick['reviewed_at'] : null,
-				'later_not_approved' => (bool) ( $pick['later_not_approved'] ?? false ),
+				'later_not_approved' => null !== $later_rejected,
+				'reject_note'        => trim( (string) ( $rejected['review_note'] ?? '' ) ),
 			];
 		}
 

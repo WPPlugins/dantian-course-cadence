@@ -12,8 +12,8 @@ const { __, _n, sprintf } = wp.i18n;
 import { CourseSelector } from '../CourseSelector.js';
 import { Dialog, DialogFooter } from '../Dialog.js';
 import { useAsyncResource } from '../useLatestRequest.js';
-import { announce } from '../../utils/dom.js';
-import { audienceLabel } from '../../utils/audience.js';
+import { announce, retractAnnouncement } from '../../utils/dom.js';
+import { audienceWithTypeLabel } from '../../utils/audience.js';
 import { adminConfig } from '../../core/config.js';
 import { entityLabel } from '../entityLabels.js';
 import { TimelineItem } from './TimelineItem.js';
@@ -79,6 +79,22 @@ const rememberSelectedCourse = (courseId) => {
 	}
 };
 
+/** Drop the class link from the address bar once it is known to lead nowhere. */
+const forgetCourseLink = () => {
+	try {
+		const url = new URL(window.location.href);
+		[
+			'dhcc_course_id',
+			'dhcc_timeline_id',
+			'dhcc_prompt_id',
+			'dhcc_pending',
+		].forEach((name) => url.searchParams.delete(name));
+		window.history.replaceState(window.history.state, '', url.toString());
+	} catch (e) {
+		// Non-critical: a reload shows the same message again.
+	}
+};
+
 const readPromptDeepLink = () => {
 	if (typeof window === 'undefined') {
 		return null;
@@ -116,7 +132,6 @@ const IDS = {
 	addPromptTrigger: 'dcc-add-prompt-trigger',
 	insertWeekTrigger: 'dcc-insert-week-trigger',
 	promptCoverage: 'dcc-prompt-coverage',
-	addGapPromptTrigger: 'dcc-add-gap-prompt-trigger',
 };
 
 const focusTargetById = (id) => () => document.getElementById(id);
@@ -188,6 +203,23 @@ const useAnnounceError = (message) => {
 };
 
 /**
+ * What failed, then the server's own reason: a bare "cookie check failed" does not say what is missing (UX-06).
+ *
+ * @param {string}     lead    Sentence naming what could not be loaded.
+ * @param {Error|null} failure The request's error, if it carried one.
+ * @return {string} Message for the notice and the live region.
+ */
+const loadFailure = (lead, failure) =>
+	failure && failure.message
+		? sprintf(
+				/* translators: 1: what could not be loaded (a sentence), 2: the server's reason (a sentence) */
+				__('%1$s %2$s', 'dantian-course-cadence'),
+				lead,
+				failure.message
+			)
+		: lead;
+
+/**
  * TimelineExplorer component
  *
  * @param {Object}   props                - Component props
@@ -215,6 +247,8 @@ export const TimelineExplorer = ({
 		stripClassCreatedArgs();
 	}, []);
 	const [selectedCourse, setSelectedCourse] = useState(0);
+	// True when the link asked for a class this workspace does not list (archived, deleted).
+	const [courseUnavailable, setCourseUnavailable] = useState(false);
 	const [selectedTimelineId, setSelectedTimelineId] = useState(0);
 	// Mutation errors (delete failures). Load failures come from the resources below.
 	const [error, setError] = useState('');
@@ -225,8 +259,6 @@ export const TimelineExplorer = ({
 	const [pausingTimelineId, setPausingTimelineId] = useState(0);
 	const [showTimelineModal, setShowTimelineModal] = useState(false);
 	const [showPromptModal, setShowPromptModal] = useState(false);
-	// Week the "Add prompt for week N" shortcut asked for; 0 = the usual first free week.
-	const [gapPromptWeek, setGapPromptWeek] = useState(0);
 	const [confirmDialog, setConfirmDialog] = useState(null);
 	const confirmCancelRef = useRef(null);
 	// True once the user confirmed: the row is going away, so focus goes to the section
@@ -262,6 +294,8 @@ export const TimelineExplorer = ({
 	}, [fetchJSON]);
 	// A silent refresh (after a timeline change) must not wipe the list if it fails.
 	const lastGoodCoursesRef = useRef(NO_ITEMS);
+	const selectedCourseRef = useRef(selectedCourse);
+	selectedCourseRef.current = selectedCourse;
 	if (coursesRes.status === 'ok') {
 		lastGoodCoursesRef.current = coursesRes.data;
 	}
@@ -269,9 +303,19 @@ export const TimelineExplorer = ({
 	// Shown (and announced) only when there is no list to fall back on.
 	const coursesError =
 		coursesRes.status === 'error' && courses.length === 0
-			? (coursesRes.error && coursesRes.error.message) ||
-				__('Could not load courses.', 'dantian-course-cadence')
+			? loadFailure(
+					entityLabel(
+						'load_failed',
+						__('Could not load courses.', 'dantian-course-cadence')
+					),
+					coursesRes.error
+				)
 			: '';
+	// UX-05: no list yet is not the same as no classes. A later silent refresh keeps the list.
+	const coursesLoading =
+		coursesRes.status !== 'ok' &&
+		coursesRes.status !== 'error' &&
+		courses.length === 0;
 	const selectedCourseRecord =
 		courses.find((c) => Number(c.id) === Number(selectedCourse)) || null;
 	// UXR3-002: lists name the selected course so a subject's {course_name} reads as the real name.
@@ -302,8 +346,10 @@ export const TimelineExplorer = ({
 	const loading = timelinesRes.status === 'loading';
 	const timelinesError =
 		timelinesRes.status === 'error'
-			? (timelinesRes.error && timelinesRes.error.message) ||
-				__('Could not load timelines.', 'dantian-course-cadence')
+			? loadFailure(
+					__('Could not load timelines.', 'dantian-course-cadence'),
+					timelinesRes.error
+				)
 			: '';
 
 	// Prompts of the selected timeline, keyed the same way. While the same timeline
@@ -338,8 +384,10 @@ export const TimelineExplorer = ({
 	const promptsReady = promptsTimelineId === selectedTimelineId;
 	const promptsError =
 		promptsRes.status === 'error'
-			? (promptsRes.error && promptsRes.error.message) ||
-				__('Could not load prompts.', 'dantian-course-cadence')
+			? loadFailure(
+					__('Could not load prompts.', 'dantian-course-cadence'),
+					promptsRes.error
+				)
 			: '';
 
 	const canManageOptions = adminConfig.get('canManageOptions', false) === true;
@@ -374,7 +422,26 @@ export const TimelineExplorer = ({
 	// Everyone enrolled, opted out or not: the delete confirm names who is on the timeline.
 	const studentCount = studentCounts ? studentCounts.enrolled : null;
 
+	const unavailableText = entityLabel(
+		'item_unavailable',
+		__(
+			'The course you opened is not available here. It may be unpublished or deleted. Select another course below.',
+			'dantian-course-cadence'
+		)
+	);
+	const loadingCoursesText = entityLabel(
+		'loading_items',
+		__('Loading courses…', 'dantian-course-cadence')
+	);
+	useEffect(() => {
+		if (coursesLoading) {
+			announce(loadingCoursesText);
+			return () => retractAnnouncement(loadingCoursesText);
+		}
+		return undefined;
+	}, [coursesLoading, loadingCoursesText]);
 	const displayError = error || timelinesError;
+	useAnnounceError(courseUnavailable ? unavailableText : '');
 	useAnnounceError(coursesError);
 	useAnnounceError(displayError);
 	useAnnounceError(promptsError);
@@ -394,6 +461,32 @@ export const TimelineExplorer = ({
 			preferredCourseId > 0 &&
 			courses.some((course) => course.id === preferredCourseId);
 
+		// DS-01 / S-07: never stand another class in for the one that was asked for. Say so,
+		// select nothing, and spend the link so its "open the send panel" flag cannot apply
+		// to whichever class is chosen next.
+		if (preferredCourseId > 0 && !hasPreferredCourse) {
+			deepLinkSelectionRef.current = null;
+			setDeepLinkTarget(null);
+			forgetCourseLink();
+			setSelectedCourse(0);
+			setCourseUnavailable(true);
+			return;
+		}
+		if (courseUnavailable) {
+			return;
+		}
+		// The selected class left the list on a refresh (archived in another tab): the same rule.
+		// Read through a ref: this judges a new list, not a new choice in the picker.
+		const selected = selectedCourseRef.current;
+		if (
+			selected > 0 &&
+			!courses.some((course) => course.id === selected)
+		) {
+			setSelectedCourse(0);
+			setCourseUnavailable(true);
+			return;
+		}
+
 		// UXR-01: default to the course whose timeline is running now,
 		// then any course with a timeline, then first in the list — so
 		// the workspace opens on the live course a trainer manages, not
@@ -412,7 +505,7 @@ export const TimelineExplorer = ({
 				? current
 				: initialCourseId
 		);
-	}, [coursesRes.status, courses]);
+	}, [coursesRes.status, courses, courseUnavailable]);
 
 	useEffect(() => {
 		setEditingPrompt(null);
@@ -447,9 +540,16 @@ export const TimelineExplorer = ({
 			const preferredAvailable =
 				preferredTimelineId &&
 				items.some((timeline) => timeline.id === preferredTimelineId);
-			setSelectedTimelineId(
-				preferredAvailable ? preferredTimelineId : items[0].id
-			);
+			// A refresh of the same list keeps the chosen timeline; only a new class, or one whose
+			// timeline is gone, falls back to the first.
+			setSelectedTimelineId((current) => {
+				if (preferredAvailable) {
+					return preferredTimelineId;
+				}
+				return items.some((timeline) => timeline.id === current)
+					? current
+					: items[0].id;
+			});
 		} else {
 			setSelectedTimelineId(0);
 		}
@@ -723,6 +823,10 @@ export const TimelineExplorer = ({
 	// H6: pause or resume a timeline's emails (meta.email_paused through /email-pause).
 	// Reversible and immediate, so no confirm: the card's badge and the notice say what changed.
 	const handleTimelinePauseToggle = async (timeline) => {
+		// The button stays focusable while it saves (M7), so a second press is ignored here.
+		if (pausingTimelineId === timeline.id) {
+			return;
+		}
 		const pause = true !== timeline.meta?.email_paused;
 		setError('');
 		setPausingTimelineId(timeline.id);
@@ -744,6 +848,9 @@ export const TimelineExplorer = ({
 			announce(notice);
 			timelinesRes.reload();
 			coursesRes.reload();
+			// Each week's heading says when it goes out, or that it is paused (M5).
+			// Unconditional: the reload follows the selection, which may have moved while this saved.
+			promptsRes.reload();
 		} catch (pauseError) {
 			setError(pauseError.message);
 			announce(pauseError.message, 'assertive');
@@ -868,7 +975,9 @@ export const TimelineExplorer = ({
 				: '';
 			setShowInsertWeekDialog(false);
 			setInsertWarning(warning);
-			announce(__('Week inserted.', 'dantian-course-cadence'));
+			const notice = __('Week inserted.', 'dantian-course-cadence');
+			setWorkspaceNotice(notice);
+			announce(notice);
 			if (warning) {
 				announce(warning, 'assertive');
 			}
@@ -884,7 +993,6 @@ export const TimelineExplorer = ({
 	const handlePromptSuccess = (message) => {
 		setEditingPrompt(null);
 		setShowPromptModal(false);
-		setGapPromptWeek(0);
 		// The dialog's own live region went with it: say the outcome here, both
 		// aloud (D0033) and on screen.
 		const notice = typeof message === 'string' ? message : '';
@@ -912,13 +1020,13 @@ export const TimelineExplorer = ({
 			focusId: IDS.promptsHeading,
 			title: __('Delete prompt?', 'dantian-course-cadence'),
 			message: sprintf(
-				/* translators: %1$d: week number, %2$s: audience (Student, Trainer or Student + Trainer), %3$s: prompt subject */
+				/* translators: %1$d: week number, %2$s: audience (Student, Trainer or Student + Trainer; a Trainer prompt adds its type, e.g. "Trainer · Notice"), %3$s: prompt subject */
 				__(
 					'Delete the week %1$d %2$s prompt "%3$s"? Its version history is deleted too.',
 					'dantian-course-cadence'
 				),
 				prompt.week,
-				audienceLabel(prompt.audience),
+				audienceWithTypeLabel(prompt),
 				renderListSubject(prompt.subject, {
 					week: prompt.week,
 					courseName: selectedCourseName,
@@ -937,7 +1045,9 @@ export const TimelineExplorer = ({
 						setEditingPrompt(null);
 					}
 
-					announce(__('Prompt deleted.', 'dantian-course-cadence'));
+					const notice = __('Prompt deleted.', 'dantian-course-cadence');
+					setWorkspaceNotice(notice);
+					announce(notice);
 					bumpPromptsVersion();
 					reloadPrompts();
 				} catch (deleteError) {
@@ -990,6 +1100,27 @@ export const TimelineExplorer = ({
 							)
 						)
 				)
+			)
+		);
+	}
+
+	if (coursesLoading) {
+		return createElement(
+			'section',
+			{ className: 'dcc-timeline-panel', 'aria-busy': 'true' },
+			createElement(
+				'div',
+				{ className: 'dcc-timeline-section' },
+				createElement(
+					'div',
+					{ className: 'dcc-section-header' },
+					createElement(
+						'h2',
+						null,
+						__('Timeline Management', 'dantian-course-cadence')
+					)
+				),
+				createElement('p', null, loadingCoursesText)
 			)
 		);
 	}
@@ -1158,11 +1289,24 @@ export const TimelineExplorer = ({
 					)
 				)
 			),
+			courseUnavailable &&
+				createElement(
+					'p',
+					{
+						id: 'dcc-course-unavailable',
+						className: 'dcc-notice dcc-notice--warning',
+					},
+					unavailableText
+				),
 			createElement(CourseSelector, {
 				courses,
 				selectedCourse,
+				requireChoice: courseUnavailable,
 				onChange: (courseId) => {
 					dismissClassCreatedNotice();
+					setCourseUnavailable(false);
+					// The link has done its work: a later reload of the list must not judge it again.
+					deepLinkSelectionRef.current = null;
 					setSelectedCourse(courseId);
 					rememberSelectedCourse(courseId);
 				},
@@ -1200,7 +1344,9 @@ export const TimelineExplorer = ({
 					),
 					// R6: the one-shot "Class created" notice carried this link; the warning
 					// reflects the real state, so it keeps the way to the members screen.
-					membersUrlBase && ' ',
+					' ',
+					// C3: under an LMS there is no members screen here, so say where students enrol.
+					!membersUrlBase && entityLabel('enrol_help', ''),
 					membersUrlBase &&
 						createElement(
 							'a',
@@ -1306,6 +1452,8 @@ export const TimelineExplorer = ({
 					putJSON,
 					postJSON,
 					fetchJSON,
+					deleteJSON,
+					timeline: selectedTimeline || null,
 					onSuccess: handlePromptSuccess,
 					onClose: handleCancelEdit,
 					returnFocus: () =>
@@ -1317,32 +1465,61 @@ export const TimelineExplorer = ({
 				createElement(PromptCreationModal, {
 					isOpen: showPromptModal,
 					timelineId: selectedTimelineId,
-					defaultWeek: gapPromptWeek || defaultPromptWeek,
+					timeline: selectedTimeline || null,
+					// The first week students get nothing in; with none, the first week with no prompt.
+					defaultWeek:
+						coverageMissingWeeks > 0
+							? coverage.missing[0][0]
+							: defaultPromptWeek,
 					courseId: selectedCourse,
 					postJSON,
 					fetchJSON,
 					onSuccess: handlePromptSuccess,
-					onClose: () => {
-						setShowPromptModal(false);
-						setGapPromptWeek(0);
-					},
+					onClose: () => setShowPromptModal(false),
 					returnFocus: focusTargetById(IDS.addPromptTrigger),
 					fallbackFocus: focusTargetById(IDS.promptsHeading),
 				}),
 				createElement(
 					'div',
-					{ className: 'dcc-section-header' },
+					{
+						className:
+							'dcc-section-header dcc-section-header--actions',
+					},
 					createElement(
 						'h2',
 						{ id: IDS.promptsHeading, tabIndex: -1 },
 						__('Weekly Prompts', 'dantian-course-cadence')
 					),
 					createElement(
-						'p',
-						{ className: 'dcc-section-description' },
-						__(
-							'Create and manage prompts for the selected timeline.',
-							'dantian-course-cadence'
+						'div',
+						{ className: 'dcc-prompt-controls' },
+						createElement(
+							'button',
+							{
+								id: IDS.addPromptTrigger,
+								className: 'dcc-button',
+								onClick: () => {
+									setWorkspaceNotice('');
+									setShowPromptModal(true);
+								},
+							},
+							__('+ Add New Prompt', 'dantian-course-cadence')
+						),
+						createElement(
+							'button',
+							{
+								id: IDS.insertWeekTrigger,
+								type: 'button',
+								className: 'dcc-button dcc-button--secondary',
+								onClick: openInsertWeekDialog,
+								// Bounds need this timeline's own prompts.
+								disabled: !promptsReady || 0 === maxWeek,
+								'aria-describedby':
+									promptsReady && 0 === maxWeek
+										? 'dcc-insert-week-unavailable'
+										: undefined,
+							},
+							__('Insert week…', 'dantian-course-cadence')
 						)
 					)
 				),
@@ -1388,60 +1565,8 @@ export const TimelineExplorer = ({
 									),
 									formatWeekRanges(coverage.missing)
 								)
-						),
-						coverageMissingWeeks > 0 &&
-							createElement(
-								'button',
-								{
-									id: IDS.addGapPromptTrigger,
-									type: 'button',
-									className: 'dcc-button dcc-button--secondary',
-									onClick: () => {
-										setWorkspaceNotice('');
-										setGapPromptWeek(coverage.missing[0][0]);
-										setShowPromptModal(true);
-									},
-								},
-								sprintf(
-									/* translators: %d: the first week that has no student prompt */
-									__('Add prompt for week %d', 'dantian-course-cadence'),
-									coverage.missing[0][0]
-								)
-							)
+						)
 					),
-				createElement(
-					'div',
-					{ className: 'dcc-prompt-controls' },
-					createElement(
-						'button',
-						{
-							id: IDS.addPromptTrigger,
-							className: 'dcc-button',
-							onClick: () => {
-								setWorkspaceNotice('');
-								setGapPromptWeek(0);
-								setShowPromptModal(true);
-							},
-						},
-						__('+ Add New Prompt', 'dantian-course-cadence')
-					),
-					createElement(
-						'button',
-						{
-							id: IDS.insertWeekTrigger,
-							type: 'button',
-							className: 'dcc-button dcc-button--secondary',
-							onClick: openInsertWeekDialog,
-							// Bounds need this timeline's own prompts.
-							disabled: !promptsReady || 0 === maxWeek,
-							'aria-describedby':
-								promptsReady && 0 === maxWeek
-									? 'dcc-insert-week-unavailable'
-									: undefined,
-						},
-						__('Insert week…', 'dantian-course-cadence')
-					)
-				),
 				promptsReady &&
 					0 === maxWeek &&
 					createElement(
@@ -1551,7 +1676,7 @@ export const TimelineExplorer = ({
 										sprintf(
 											/* translators: %d: last week with guidance, which is also the highest allowed insert position */
 											__(
-												'Between 1 and %d. Weeks after that have no guidance yet, so add a prompt there instead.',
+												'Choose a week from 1 to %d. To fill a later week, add a prompt to it.',
 												'dantian-course-cadence'
 											),
 											maxWeek || 0

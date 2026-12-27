@@ -2,9 +2,9 @@
 Contributors: dantianhealth
 Tags: student retention, course completion, student engagement, tutor lms, lifterlms
 Requires at least: 6.7
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,7 +31,7 @@ Built for cohort-based training providers and course creators. It works with Tut
 **Who it's for**
 
 * **Cohort programs** — a 12-week certificate or diploma intake where every student starts together and gets the same Week 1, Week 2, Week 3 email on the same day.
-* **Rolling-enrolment courses** — self-paced or continuous-intake courses where each student's weekly emails count from their own enrolment date, and late joiners are caught up automatically.
+* **Rolling-enrolment courses** — self-paced or continuous-intake courses where each student's weekly emails count from their own enrolment date, and a student who joins just after the week's emails went out still gets week 1.
 * **Trainer-led programs** — teams where trainers know the content best: trainers suggest edits to the weekly guidance from the front end and an administrator approves them before they go out.
 * **Training providers running several courses** — one dashboard showing what goes out this week across every course, what was delivered, and what failed.
 
@@ -98,6 +98,7 @@ This plugin is released free on WordPress.org. It does not contain any paid tier
 **Student experience**
 
 * `[dhcc_student]` shortcode with current-week view and progress tracker
+* `[dhcc_this_week]` shortcode: this week's guidance for each current subject on one landing page, with a link to open each
 * Guidance search across the current week and earlier weeks
 * Optional history of earlier weeks on single-course pages (`show_history="true"`)
 * Multi-course consolidated card layout with shared week navigation
@@ -127,15 +128,17 @@ Data stored:
 * **Activity log** — administrative actions (such as prompt edits) attributed to the acting user: action, record concerned, previous and new values, metadata and timestamp, retained for security and integrity auditing. An entry for a catch-up action (dismissing or restoring a student's past weeks) also names the student it concerned; that entry is included in the student's export. On erasure the entries are kept for the audit trail, and the user's identifier is removed from them whether they were the actor or the student concerned; free text they wrote (a suggestion reason or review note) is stripped from the entries they performed.
 * **Guidance-email opt-out** — a per-site user preference listing the courses the user unsubscribed from. Kept on erasure, so that the user is not emailed again, and deleted when the user account is deleted or the user is removed from the site.
 * **Trainer-email opt-out** — a per-site user preference listing which trainer emails (weekly trainer guidance, edit-review emails) a trainer unsubscribed from. Trainer emails are operational, and trainers can opt out of each kind on the email preferences page, where this is disclosed before they choose. Kept on erasure and deleted with the account, like the guidance-email opt-out.
+* **Trainer guidance-weeks choice** — a per-site user preference listing the courses on which a trainer chose to receive the weekly trainer guidance only in the weeks they run a scheduled session (offered only when the Dantian Training Hub companion plugin publishes session allocations). Deleted on erasure and with the account; the trainer then receives every week again.
 * **Trainer view-mode preference** — a per-site user preference for viewing one course at a time or several together. Deleted on erasure.
 * **Prompt version history** — snapshots of a prompt (subject, body, attachment link, linked lessons, placeholders, audience, day offset), taken automatically before each edit, attributed to the editing user. Kept while the prompt exists and removed once it is deleted. On erasure the author identifier is removed and the version content is retained (once the author link is severed the snapshot is no longer personal data).
 * **Class / cohort membership** (standalone mode only) — when the plugin manages classes itself (the Dantian Training Hub companion plugin is not active), the classes a user belongs to, their role, and the date added, in the shared `dthub_class_members` table. Included in export and deleted on erasure only while this plugin owns the table; when Training Hub is active it owns and discloses this data instead.
 * **Class notes** — free-text notes an administrator writes on a class (the `notes` column of the shared `dthub_classes` table). The plugin does not link them to a user account, so the exporter and eraser do not search them; do not record personal data about individuals there, and edit or delete the notes by hand if you do.
+* **Lesson lengths** — the length in minutes an administrator enters for an LMS lesson in the prompt dialog's lesson picker, when the LMS does not store one (Tutor LMS stores a lesson's length with its video; Cadence then shows that and stores nothing). Kept on the lesson as the `_dhcc_lesson_minutes` post meta. It is not tied to a user account, so export and erasure do not include it; the opt-in data removal on uninstall deletes it.
 * **Admin digest recipient address** — the email address entered under Settings → Emails to receive the optional admin digest. It is a setting, not tied to a user account, so a personal data erasure request does not remove it; change or clear it in the settings.
 
 Retention: Activity log records are purged automatically after the period configured in the plugin settings (default 365 days); email delivery records are purged after the same period once their course timeline has finished (records of running courses, including all rolling cohorts, are kept because they record who has already received which week). Approved and rejected trainer edit suggestions are purged after the same period has passed since they were reviewed; pending ones are kept until reviewed. On erasure, email delivery records are kept while the user is still enrolled in a course, so that past weeks are not sent again, and deleted once no enrolment is left. Activity-log and prompt-version rows are retained for audit integrity with the personal identifier removed on erasure, rather than deleted.
 
-On uninstall: by default the plugin **preserves** its data so nothing is lost across reinstalls: every table and user-linked row (the email delivery log, the Activity log, prompt version history, trainer edit suggestions, and the user meta preferences) and the plugin settings stay in the database. Once the plugin is deleted, its export, erasure and retention clean-up no longer run, so that data stays until it is removed. Scheduled tasks and temporary caches are always removed. To delete the plugin's own data on uninstall, enable **Course Cadence → Settings → System → Remove All Data on Uninstall** before deleting the plugin. The shared cohort/class tables (`dthub_classes` / `dthub_class_members`) are co-owned with the Dantian Training Hub plugin: the opt-in purge removes them only when Training Hub is **not** installed and no other plugin is still listed as using them; otherwise it keeps them, and they are removed by whichever plugin is uninstalled last.
+On uninstall: by default the plugin **preserves** its data so nothing is lost across reinstalls: every table and user-linked row (the email delivery log, the Activity log, prompt version history, trainer edit suggestions, the user meta preferences and lesson lengths) and the plugin settings stay in the database. Once the plugin is deleted, its export, erasure and retention clean-up no longer run, so that data stays until it is removed. Scheduled tasks and temporary caches are always removed. To delete the plugin's own data on uninstall, enable **Course Cadence → Settings → System → Remove All Data on Uninstall** before deleting the plugin. The shared cohort/class tables (`dthub_classes` / `dthub_class_members`) are co-owned with the Dantian Training Hub plugin: the opt-in purge removes them only when Training Hub is **not** installed and no other plugin is still listed as using them; otherwise it keeps them, and they are removed by whichever plugin is uninstalled last.
 
 The plugin integrates with the WordPress Privacy tools: personal data is included in the **Tools → Export Personal Data** report and removed or anonymised (Activity log entries are kept for the audit trail with the user's identifier removed; the email opt-outs, and the delivery records of a user who is still enrolled, are kept so that the user is not emailed again) via **Tools → Erase Personal Data**. Deleting a user account (or removing the user from a site on a multisite network) removes or anonymises the same records, and also deletes that user's email delivery records. A privacy-policy snippet is also registered under **Settings → Privacy**.
 
@@ -186,6 +189,51 @@ For full transparency: the human-readable source for every asset is included in 
 
 == Changelog ==
 
+= 1.1.0 =
+* New: Session plan and Notice trainer prompts. Notices reach every trainer each week, highlighted at the top of the email.
+* New: with Dantian Training Hub, weekly trainer guidance can go only to the trainers allocated to each session, and trainers can choose this per class.
+* New: link a prompt to a Training Hub tutorial or clinic. A moved, cancelled or deleted session is flagged for the admin, never moved silently.
+* New: send a moved prompt again in its new week, or Send now into a week already sent.
+* New: lesson durations in the lesson picker and Related Lessons.
+* New: the Weekly Prompts list shows when each week goes out and how many received it.
+* New: "No recipients" group in the dispatch preview, top-up email framing, and Classes screen links to timelines.
+* New: `[dhcc_this_week]` shortcode, this week's guidance for each current subject, one row each with a link that opens that subject on the weekly page. A trainer version (`mode="trainer"`) shows a trainer's classes with Edit links that open the first week still editable. Links follow your theme's link colour.
+* Change: the `heading` attribute of `[dhcc_student]` and `[dhcc_trainer_edit]` takes a level (`h2` to `h6`) or `none`, and the headings below it step down from it.
+* Change: the student weekly page names the subjects with nothing scheduled in one line instead of one card each, and lists finished subjects together, each linking to its final week.
+* Change: the trainer class list opens on the current year, with a Show all years link. A class that has not started yet shows its name and the way back to the list.
+* Fix: trainer edit locks and email retries now follow each week's own timeline.
+* Fix: legacy {{placeholder}} text, trainer-only weeks in the dispatch preview, and the 320px layout.
+* Fix: the Pending Suggestions print view shows each suggestion and its notes without Approve or Reject, which acted there without asking first, and prints the full text of each body change.
+* Fix: with dark mode on, the unselected view button at the top of the trainer page is white again, not pale blue on teal.
+* Change: Timelines & Prompts shows the first prompt without scrolling on a laptop, with one Add New Prompt button that opens on the first empty week.
+* Change: a Rolling class is listed on the Next dispatch tab with the week its trainers are sent.
+* Fix: a link to an archived or deleted class says so. It no longer opens another class in its place.
+* Fix: long links and class names wrap on phones instead of pushing the page sideways.
+* Fix: dialogs ask before discarding what you typed, take no typing while they save, and can be closed if the server never answers.
+* Fix: Send now leaves out prompts an administrator dismissed for a student.
+* Fix: trainers can no longer change a running timeline so that weeks already sent open again.
+* Fix: a week that failed to send before a student's access lapsed comes back if they enrol again.
+* Fix: on the last day of a fixed period, the guidance page shows the week that was emailed.
+* Fix: the Activity log prints every entry (up to 1,000), not only the first page.
+* Fix: a scheduled send that is overdue says "Due since", not a next run in the past.
+* Fix: triggering the weekly dispatch by hand shortly before the scheduled time no longer makes the scheduled run skip a new week.
+* Fix: the late-dispatch alert now reports a weekly run that sent nothing because another dispatch was still running.
+* Fix: Send now reaches students when the week was sent by hand ahead of its scheduled time.
+* Fix: a trainer's weekly email that failed to send is retried when the week has a prompt for both trainers and students.
+* Fix: a student who joins a Rolling class on the send day, after the send time, is now sent week 1.
+* Fix: when saving a prompt or timeline fails, the reason shows beside the Save button, where it can be seen without scrolling.
+* Fix: an administrator who teaches a course can turn off the weekly trainer email.
+* New: Email Delivery lists each failed email with the person, week, reason and retries used.
+* Fix: the Approved and Rejected counts on the Overview open the matching Activity log entries.
+* Fix: after Pause emails or Resume emails, the week headings update at once and keyboard focus stays on the button.
+* New: an Insert example button puts the example email template into the editor, ready to use.
+* Change: Pending Suggestions gives the comparison half the table, and labels rewritten text Before and After.
+* New: the trainer's Suggest Edit form lists the available placeholders.
+* New: give a reason when you reject an edit suggestion; the trainer sees it on the trainer page.
+* Change: Archive on the Classes list asks first and says what it does.
+* Change: buttons on the Course Cadence admin screens use WordPress's own size, corners and colour.
+* Database update to version 2, applied automatically.
+
 = 1.0.1 =
 * Improved: on phones, every button, link and checkbox on the student, trainer and email-preference pages is now large enough to tap comfortably (at least 44 pixels), and buttons show they are pressed straight away.
 * Improved: status labels (Current, Upcoming, Locked, Subscribed, Pending and so on) each carry their own small icon, so they no longer rely on colour alone, and the current week's label matches the others' lighter style.
@@ -202,6 +250,9 @@ For full transparency: the human-readable source for every asset is included in 
 * Initial public release.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Adds session plans and notices for trainers, Training Hub session routing and session-linked prompts, send dates on the Weekly Prompts list, and a This Week shortcode for landing pages. Includes a small automatic database update.
 
 = 1.0.1 =
 Easier to use on phones: larger tap targets, clearer status labels and more readable guidance text. No settings or data change.

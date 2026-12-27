@@ -27,7 +27,7 @@
 	padding: 0.65rem 1rem;
 	border-radius: var(--dcc-radius-lg);
 	font-size: 0.875rem;
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	cursor: pointer;
 	text-decoration: none;
 	text-align: center;
@@ -86,6 +86,17 @@
 
 	.dcc-button:hover {
 		transform: translateY(-2px);
+	}
+
+	/* The lift leaves a 2px gap under the button. Without this strip a pointer resting there is off the
+	   button, so it drops, is hovered and lifts again, without end. The token (4px) is the gap plus the widest border
+	   (2px, forced colours). Only on buttons that lift: their transform is what the strip is positioned
+	   against, so a rule that sets `transform: none` on hover must switch the strip off too. */
+	.dcc-button:hover:not(:disabled, [aria-disabled="true"], .dcc-button--link, .dcc-button--icon)::after {
+		content: "";
+		position: absolute;
+		inset: auto 0 calc(-1 * var(--dcc-spacing-2xs));
+		height: var(--dcc-spacing-2xs);
 	}
 
 	.dcc-button:focus-visible {
@@ -184,8 +195,8 @@
 	--dcc-btn-border: var(--dcc-error);
 
 	border: 1px solid var(--dcc-btn-border);
-	width: 44px;
-	height: 44px;
+	width: var(--dcc-target-min);
+	height: var(--dcc-target-min);
 	padding: 10px;
 	display: flex;
 	align-items: center;
@@ -198,8 +209,8 @@
 @media (min-width: 1024px) {
 
 	.dcc-button--icon {
-		min-width: 44px;
-		min-height: 44px;
+		min-width: var(--dcc-target-min);
+		min-height: var(--dcc-target-min);
 		padding: 10px;
 	}
 }
@@ -216,6 +227,8 @@
 
 /* Course-specific button (frontend) */
 .dcc-course-item .dcc-button {
+	--dcc-btn-fg: var(--dcc-text-inverse); /* the teal is the same in dark mode, so the label stays white */
+
 	padding: 10px 20px;
 	background: linear-gradient(135deg, var(--dcc-trainer-gradient-start) 0%, var(--dcc-trainer-gradient-end) 100%);
 	border-radius: var(--dcc-radius-md);
@@ -229,6 +242,10 @@
 	opacity: 0.9;
 	transform: none;
 	box-shadow: var(--dcc-shadow-brand-hover);
+}
+
+.dcc-course-item .dcc-button:hover::after {
+	content: none;
 }
 
 .dcc-course-item .dcc-button:focus-visible {

@@ -291,6 +291,9 @@ final class PromptVersionService {
 		if ( null !== ( $version['day_offset'] ?? null ) ) {
 			$payload['day_offset'] = (int) $version['day_offset'];
 		}
+		// D-21: a snapshot's type is restored, NULL (a pre-v2 or Session-plan snapshot) as guidance.
+		// The repository writes the column only when that changes a Notice (D-35).
+		$payload['prompt_type'] = (string) ( $version['prompt_type'] ?? PromptRepository::TYPE_GUIDANCE );
 
 		// Snapshot of the current state and the restore commit or fail together.
 		return $this->update_with_snapshot( $prompt_id, $payload, 'rollback', 0, (int) ( $version['version_number'] ?? 0 ) );

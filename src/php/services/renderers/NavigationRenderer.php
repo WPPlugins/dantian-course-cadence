@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/PromptService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/GuidanceSearchService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/WeekLabel.php';
 
 /**
  * Navigation renderer.
@@ -58,7 +59,6 @@ final class NavigationRenderer {
 			sprintf( 'data-timeline-id="%d"', $timeline_id ),
 			'dcc-search-' . $timeline_id,
 			__( 'Search guidance from this week and earlier', 'dantian-course-cadence' ),
-			__( 'Search guidance from this week and earlier…', 'dantian-course-cadence' ),
 			[ $timeline_id ]
 		);
 	}
@@ -77,7 +77,6 @@ final class NavigationRenderer {
 			sprintf( 'data-timeline-ids="%s"', esc_attr( implode( ',', $timeline_ids ) ) ),
 			'dcc-search-all',
 			(string) $labels['search_label'],
-			(string) $labels['search_placeholder'],
 			$timeline_ids
 		);
 	}
@@ -91,12 +90,11 @@ final class NavigationRenderer {
 	 *
 	 * @param string $data_attrs   Pre-escaped data-* attribute(s) naming the timeline(s).
 	 * @param string $input_id     Search input id.
-	 * @param string $label        Screen-reader label text (plain).
-	 * @param string $placeholder  Input placeholder (plain).
+	 * @param string $label        Visible label text (plain).
 	 * @param int[]  $timeline_ids Timelines this form searches.
 	 * @return string Rendered HTML.
 	 */
-	private function render_search_markup( string $data_attrs, string $input_id, string $label, string $placeholder, array $timeline_ids ): string {
+	private function render_search_markup( string $data_attrs, string $input_id, string $label, array $timeline_ids ): string {
 		$nonce = wp_create_nonce( 'dhcc_guidance_search' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only GET search; no state change.
@@ -122,12 +120,12 @@ final class NavigationRenderer {
 			'<div class="dcc-search-wrapper">
                 <form class="dcc-search-form" method="get" %1$s data-nonce="%2$s" role="search" aria-label="%3$s">
                     %4$s
-                    <label for="%5$s" class="screen-reader-text">%6$s</label>
-                    <input id="%5$s" type="search" name="dhcc_q" value="%7$s" class="dcc-search-input" placeholder="%8$s" autocomplete="off" />
-                    <button type="submit" class="dcc-search-submit dcc-button dcc-button--secondary dcc-button--small">%9$s</button>
-                    <button type="button" class="dcc-search-clear" hidden aria-label="%10$s"><span aria-hidden="true">&times;</span></button>
+                    <label for="%5$s" class="dcc-search-label">%6$s</label>
+                    <input id="%5$s" type="search" name="dhcc_q" value="%7$s" class="dcc-search-input" autocomplete="off" />
+                    <button type="submit" class="dcc-search-submit dcc-button dcc-button--secondary dcc-button--small">%8$s</button>
+                    <button type="button" class="dcc-search-clear" hidden aria-label="%9$s"><span aria-hidden="true">&times;</span></button>
                 </form>
-                <div class="dcc-search-results"%11$s>%12$s</div>
+                <div class="dcc-search-results"%10$s>%11$s</div>
             </div>',
 			$data_attrs,
 			esc_attr( $nonce ),
@@ -136,7 +134,6 @@ final class NavigationRenderer {
 			esc_attr( $input_id ),
 			esc_html( $label ),
 			esc_attr( $keyword ),
-			esc_attr( $placeholder ),
 			esc_html__( 'Search', 'dantian-course-cadence' ),
 			esc_attr__( 'Clear search', 'dantian-course-cadence' ),
 			'' === $results ? ' hidden' : '',
@@ -223,7 +220,8 @@ final class NavigationRenderer {
 	 * A restricted (student) nav reads in the weekly page's words: "This week (range)" for the
 	 * current week and "Viewing Week N (range) | Return to Current Week" for an earlier one
 	 * (WeekLabel::range() supplies the range; R-04). The unrestricted (trainer) nav keeps
-	 * "Week N (Current)", the label the trainer guide documents.
+	 * "Week N (Current)", the label the trainer guide documents; for a Rolling timeline, whose students
+	 * are each in a week of their own, it names the week shown and claims no current one (R-06).
 	 *
 	 * @param int         $course_id          Course ID.
 	 * @param int         $current_week       Week being viewed.
@@ -241,9 +239,11 @@ final class NavigationRenderer {
 		// Get max scheduled week from timeline to allow navigation to all future weeks. A restricted
 		// (student) nav is capped at the actual current week instead, so it never reads the max.
 		$max_scheduled_week = $current_week;
+		$weeks_vary         = false;
 		if ( ! $restrict_future ) {
 			$timeline           = $this->timeline_service->get_active_timeline( $course_id );
 			$max_scheduled_week = $timeline ? $this->prompt_service->get_max_week_number( $timeline['id'] ) : $current_week;
+			$weeks_vary         = $timeline && TimelineService::is_rolling( $timeline );
 		}
 
 		$nav_items = [];
@@ -260,7 +260,14 @@ final class NavigationRenderer {
 		}
 
 		// Current week indicator.
-		if ( $current_week === $actual_current_week ) {
+		if ( $weeks_vary ) {
+			$nav_items[] = sprintf(
+				'<span class="dcc-nav-current">%s · %s</span>',
+				/* translators: %d: week number */
+				esc_html( sprintf( __( 'Week %d', 'dantian-course-cadence' ), $current_week ) ),
+				esc_html( WeekLabel::varies_by_student() )
+			);
+		} elseif ( $current_week === $actual_current_week ) {
 			if ( $restrict_future ) {
 				$current_label = null !== $week_range
 					? sprintf(

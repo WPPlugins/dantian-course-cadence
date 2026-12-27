@@ -111,7 +111,7 @@ final class PendingSuggestionsPage {
 			AssetHelper::version( $style_path )
 		);
 
-		// Confirm bulk Approve All / Reject All before the form submits.
+		// Confirm bulk Approve selected / Reject selected before the form submits.
 		$js_path = 'build/pending-suggestions.js';
 		wp_register_script_module(
 			'dhcc-pending-suggestions',
@@ -184,8 +184,19 @@ final class PendingSuggestionsPage {
 			'cancel'  => __( 'Cancel', 'dantian-course-cadence' ),
 			'approve' => $approve,
 			'reject'  => $reject,
+			'note'    => self::note_label(),
+			'verb'    => __( 'Reject', 'dantian-course-cadence' ),
 		];
 		return $data;
+	}
+
+	/**
+	 * Label of the optional reason field in the Reject dialogs (M10).
+	 *
+	 * @return string
+	 */
+	public static function note_label(): string {
+		return __( 'Reason, shown to the trainer (optional)', 'dantian-course-cadence' );
 	}
 
 	/**
@@ -206,11 +217,11 @@ final class PendingSuggestionsPage {
 			$nonce   = sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) );
 
 			if ( ! in_array( $action, array( 'approve', 'reject' ), true ) || 0 === $edit_id || ! wp_verify_nonce( $nonce, 'dhcc_pending_' . $action . '_' . $edit_id ) ) {
-				wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+				wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 			}
 
 			if ( ! current_user_can( 'manage_options' ) ) {
-				wp_die( esc_html__( 'You do not have permission to do this.', 'dantian-course-cadence' ) );
+				wp_die( esc_html__( 'You do not have permission to do this.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 			}
 
 			$user_id = get_current_user_id();
@@ -236,7 +247,9 @@ final class PendingSuggestionsPage {
 					}
 					break;
 				case 'reject':
-					$result = $this->edit_service->reject_edit( $edit_id, $user_id );
+					// M10: the optional reason is posted, so it stays out of the address and the server logs.
+					$note   = isset( $_POST['review_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['review_note'] ) ) : '';
+					$result = $this->edit_service->reject_edit( $edit_id, $user_id, $note );
 					if ( true === $result ) {
 						$msg = 'reject';
 					} elseif ( self::is_already_reviewed( $result ) ) {
@@ -259,11 +272,11 @@ final class PendingSuggestionsPage {
 		// Bulk actions.
 		if ( isset( $_POST['_wpnonce'], $_POST['edit_ids'] ) && is_array( $_POST['edit_ids'] ) ) {
 			if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ), 'bulk-pending-suggestions' ) ) {
-				wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ) );
+				wp_die( esc_html__( 'Security check failed.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 			}
 
 			if ( ! current_user_can( 'manage_options' ) ) {
-				wp_die( esc_html__( 'You do not have permission to do this.', 'dantian-course-cadence' ) );
+				wp_die( esc_html__( 'You do not have permission to do this.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 			}
 
 			// The list table's two bulk-action selects (top and bottom); '-1' is "Bulk actions".
@@ -281,11 +294,13 @@ final class PendingSuggestionsPage {
 				$seen_live = isset( $_POST['live'] ) && is_array( $_POST['live'] )
 					? array_map( 'sanitize_key', wp_unslash( $_POST['live'] ) )
 					: [];
-				$done      = 0;
-				$locked    = 0;
-				$stale     = 0;
-				$reviewed  = 0;
-				$failed    = 0;
+				// M10: one optional reason for every row rejected together.
+				$note     = isset( $_POST['review_note'] ) ? sanitize_textarea_field( wp_unslash( $_POST['review_note'] ) ) : '';
+				$done     = 0;
+				$locked   = 0;
+				$stale    = 0;
+				$reviewed = 0;
+				$failed   = 0;
 
 				// PERF-16 (R3): send one notification per recipient for the whole action, not one per suggestion.
 				NotificationService::begin_batch();
@@ -307,7 +322,7 @@ final class PendingSuggestionsPage {
 								++$failed;
 							}
 						} elseif ( 'bulk-reject' === $bulk_action ) {
-							$result = $this->edit_service->reject_edit( $edit_id, $user_id );
+							$result = $this->edit_service->reject_edit( $edit_id, $user_id, $note );
 							if ( true === $result ) {
 								++$done;
 							} elseif ( self::is_already_reviewed( $result ) ) {
@@ -502,11 +517,11 @@ final class PendingSuggestionsPage {
 	 * Shared by render_page() and the standalone print view (AdminPrintView), so the
 	 * printed report is the screen's own markup.
 	 *
-	 * @param string $form_action Where the bulk-action form posts. '' (the screen) posts back
-	 *                            to the current URL; the print view passes this screen's URL so
-	 *                            a bulk action taken there still reaches handle_actions().
+	 * @param bool $read_only The print view: the suggestions and their notes, with no checkbox, bulk
+	 *                        action, Approve or Reject. That page loads no script, so the links
+	 *                        would act on one click without asking.
 	 */
-	public function render_report( string $form_action = '' ): void {
+	public function render_report( bool $read_only = false ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
@@ -515,17 +530,17 @@ final class PendingSuggestionsPage {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 		}
 
-		$table = new PendingSuggestionsListTable( $this->edit_service );
+		$table = new PendingSuggestionsListTable( $this->edit_service, $read_only );
 		$table->prepare_items();
 
 		echo '<div class="dcc-settings-panel">';
-		if ( '' === $form_action ) {
-			echo '<form method="post">';
+		if ( $read_only ) {
+			$table->display();
 		} else {
-			printf( '<form method="post" action="%s">', esc_url( $form_action ) );
+			echo '<form method="post">';
+			$table->display();
+			echo '</form>';
 		}
-		$table->display();
-		echo '</form>';
 		echo '</div>';
 	}
 }
@@ -551,12 +566,21 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 	private PromptEditService $edit_service;
 
 	/**
+	 * Print view: the rows and their notes, with no controls.
+	 *
+	 * @var bool
+	 */
+	private bool $read_only;
+
+	/**
 	 * Initialize the class.
 	 *
 	 * @param PromptEditService $edit_service Edit service for pending suggestions.
+	 * @param bool              $read_only    True on the print view.
 	 */
-	public function __construct( PromptEditService $edit_service ) {
+	public function __construct( PromptEditService $edit_service, bool $read_only = false ) {
 		$this->edit_service = $edit_service;
+		$this->read_only    = $read_only;
 
 		parent::__construct(
 			[
@@ -582,7 +606,7 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 	 * Get columns.
 	 */
 	public function get_columns(): array {
-		return [
+		$columns = [
 			'cb'      => '<input type="checkbox" />',
 			'course'  => CourseHelper::labels()['singular'],
 			'week'    => __( 'Week', 'dantian-course-cadence' ),
@@ -591,6 +615,49 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 			'date'    => __( 'Date', 'dantian-course-cadence' ),
 			'actions' => __( 'Actions', 'dantian-course-cadence' ),
 		];
+		if ( $this->read_only ) {
+			unset( $columns['cb'] );
+			$columns['actions'] = __( 'Notes', 'dantian-course-cadence' );
+		}
+		return $columns;
+	}
+
+	/**
+	 * The strip above and below the table. The print view keeps only the page links, when there
+	 * is more than one page: core's strip also prints a nonce field and the bulk actions.
+	 *
+	 * @param string $which 'top' or 'bottom'.
+	 */
+	protected function display_tablenav( $which ): void {
+		if ( ! $this->read_only ) {
+			parent::display_tablenav( $which );
+			return;
+		}
+		if ( 'bottom' === $which && $this->get_pagination_arg( 'total_pages' ) > 1 ) {
+			echo '<div class="tablenav bottom">';
+			$this->pagination( $which );
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * Core adds a "Show more details" toggle button to each row's first column; the print view has no script for it.
+	 *
+	 * @param mixed  $item        Item.
+	 * @param string $column_name Current column.
+	 * @param string $primary     Primary column.
+	 */
+	protected function handle_row_actions( $item, $column_name, $primary ): string {
+		return $this->read_only ? '' : parent::handle_row_actions( $item, $column_name, $primary );
+	}
+
+	/**
+	 * Without core's `fixed` class: equal columns gave the comparison a sixth of the table (M11).
+	 *
+	 * @return string[] Table classes.
+	 */
+	protected function get_table_classes(): array {
+		return array_values( array_diff( parent::get_table_classes(), [ 'fixed' ] ) );
 	}
 
 	/**
@@ -610,8 +677,9 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 	 */
 	protected function get_bulk_actions(): array {
 		return [
-			'bulk-approve' => __( 'Approve All', 'dantian-course-cadence' ),
-			'bulk-reject'  => __( 'Reject All', 'dantian-course-cadence' ),
+			// D3-05 vi (D-42): they act on the ticked rows, so they say so.
+			'bulk-approve' => __( 'Approve selected', 'dantian-course-cadence' ),
+			'bulk-reject'  => __( 'Reject selected', 'dantian-course-cadence' ),
 		];
 	}
 
@@ -674,12 +742,11 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 		);
 
 		// Enrich with display data.
-		$unknown_item = CourseHelper::labels()['unknown_item'];
 		foreach ( $edits as &$edit ) {
 			$user                 = get_user_by( 'ID', $edit['suggested_by'] );
 			$edit['trainer_name'] = $user ? $user->display_name : __( 'Unknown', 'dantian-course-cadence' );
 
-			$edit['course_name'] = $course_titles[ (int) $edit['course_id'] ] ?? $unknown_item;
+			$edit['course_name'] = $course_titles[ (int) $edit['course_id'] ] ?? CourseHelper::unlisted_name( (int) $edit['course_id'] );
 
 			// UXR-F10: the OTHER pending suggestions on this row's prompt (this row excluded).
 			$edit['competing'] = max( 0, ( $by_prompt[ (int) $edit['prompt_id'] ] ?? 1 ) - 1 );
@@ -748,7 +815,20 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 	 * @param mixed $item Item.
 	 */
 	public function column_course( $item ): string {
-		return esc_html( $item['course_name'] );
+		$course = esc_html( $item['course_name'] );
+		if ( $this->read_only ) {
+			return $course;
+		}
+
+		// UX-08: a phone shows this cell alone, so it says which suggestion it is (hidden by CSS elsewhere).
+		return $course . '<span class="dcc-row-summary">' . esc_html(
+			sprintf(
+				/* translators: 1: week number, 2: name of the trainer who made the suggestion. */
+				__( 'Week %1$s · %2$s', 'dantian-course-cadence' ),
+				(string) ( $item['week_number'] ?? '—' ),
+				(string) ( $item['trainer_name'] ?? '' )
+			)
+		) . '</span>';
 	}
 
 	/**
@@ -795,7 +875,12 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 			)
 		);
 
-		$subject_diff = self::compute_word_diff( $current_subject, $suggested_subject );
+		// D3-05 v (D-42): a suggestion that leaves the subject alone (the same text, or none sent)
+		// says so, rather than showing a diff against an empty subject.
+		$subject_unchanged = '' === (string) $suggested_subject || (string) $current_subject === (string) $suggested_subject;
+		$subject_diff      = $subject_unchanged
+			? '<em class="dcc-diff-unchanged">' . esc_html__( 'Subject unchanged', 'dantian-course-cadence' ) . '</em>'
+			: self::compute_word_diff( $current_subject, $suggested_subject );
 
 		$output = $prompt_label;
 
@@ -822,7 +907,8 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 				wp_strip_all_tags( $suggested_body )
 			);
 			$output   .= sprintf(
-				'<details class="dcc-diff-details"><summary>%s</summary><div class="dcc-diff-inline">%s</div></details>',
+				'<details class="dcc-diff-details"%s><summary>%s</summary><div class="dcc-diff-inline">%s</div></details>',
+				$this->read_only ? ' open' : '',
 				esc_html__( 'Body changes', 'dantian-course-cadence' ),
 				$body_diff
 			);
@@ -921,7 +1007,10 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 		$max_count = max( $old_count, $new_count );
 
 		if ( $max_count > 0 && ( $shared / $max_count ) < self::REWRITE_SIMILARITY ) {
-			return self::render_change( 'del', $old, true ) . self::render_change( 'ins', $new_text, true );
+			// M11: the two blocks are named in words, not by colour and line style alone.
+			// A side with no text gets no label.
+			return ( '' !== $old ? '<strong>' . esc_html__( 'Before', 'dantian-course-cadence' ) . '</strong>' . self::render_change( 'del', $old, true ) : '' )
+				. ( '' !== $new_text ? '<strong>' . esc_html__( 'After', 'dantian-course-cadence' ) . '</strong>' . self::render_change( 'ins', $new_text, true ) : '' );
 		}
 
 		// S11-02: one marker per changed RUN, not per word. A run is the consecutive tokens of the
@@ -1078,6 +1167,10 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 	 * @param mixed $item Item.
 	 */
 	public function column_actions( $item ): string {
+		if ( $this->read_only && '' !== (string) ( $item['lock_reason'] ?? '' ) ) {
+			return sprintf( '<p class="dcc-edit-locked-reason">%s</p>', esc_html( (string) $item['lock_reason'] ) );
+		}
+
 		// M-11: the approve link names the live content its diff was drawn against, so an approval
 		// is refused rather than reverting a change made after this page loaded.
 		$approve_url = wp_nonce_url(
@@ -1118,6 +1211,10 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 			);
 		}
 
+		if ( $this->read_only ) {
+			return '' !== $warning ? $warning : '—';
+		}
+
 		/*
 		 * Row `Approve` is `button-small`, NOT `button-primary` (UX-3, 2026-08-26).
 		 * Every other admin screen in this plugin carries at most ONE filled action
@@ -1148,11 +1245,13 @@ class PendingSuggestionsListTable extends \WP_List_Table {
 		);
 
 		$reject_link = sprintf(
-			'<a href="%1$s" class="button button-small" data-dcc-confirm="%2$s">%3$s<span class="screen-reader-text"> %4$s</span></a>',
+			'<a href="%1$s" class="button button-small" data-dcc-confirm="%2$s" data-dcc-confirm-button="%6$s" data-dcc-confirm-note="%5$s">%3$s<span class="screen-reader-text"> %4$s</span></a>',
 			esc_url( $reject_url ),
 			esc_attr__( 'Reject this suggestion?', 'dantian-course-cadence' ),
 			esc_html__( 'Reject', 'dantian-course-cadence' ),
-			$row_context
+			$row_context,
+			esc_attr( PendingSuggestionsPage::note_label() ),
+			esc_attr__( 'Reject', 'dantian-course-cadence' )
 		);
 
 		// L-7: the week was delivered (or passed) while this waited for review, so it can no longer

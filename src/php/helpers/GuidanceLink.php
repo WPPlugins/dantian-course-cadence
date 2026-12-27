@@ -64,16 +64,37 @@ final class GuidanceLink {
 	 * @return string URL, or empty string when no trainer page is configured or found, or when it is not publicly viewable.
 	 */
 	public static function for_trainer_week( int $course_id, int $week ): string {
+		$base = self::for_trainer_course( $course_id );
+		return '' === $base ? '' : add_query_arg( 'dhcc_week', $week, $base );
+	}
+
+	/**
+	 * Build the link to a course on the Trainer Editor page, with no week named.
+	 *
+	 * Without `dhcc_week` the trainer page opens on the first week the trainer can still edit
+	 * (R-05). A "this week" link wants that: the current week has usually been delivered already,
+	 * so naming it opens a page whose Suggest Edit buttons are all locked (R-01, 2026-11-22).
+	 *
+	 * @param int $course_id Course reference.
+	 * @return string URL, or empty string when no trainer page is configured or found, or when it is not publicly viewable.
+	 */
+	public static function for_trainer_course( int $course_id ): string {
 		$base = PageLink::url( 'trainer' );
 		if ( ! $base || ! PageLink::is_publicly_viewable_url( $base ) ) {
 			return '';
 		}
-		return add_query_arg(
-			[
-				'dhcc_course' => $course_id,
-				'dhcc_week'   => $week,
-			],
-			$base
-		);
+		return add_query_arg( 'dhcc_course', $course_id, $base );
+	}
+
+	/**
+	 * The fragment id of a course's card on the student guidance page.
+	 *
+	 * The page lists every enrolled subject; a link that names one course lands on its card.
+	 *
+	 * @param int $course_id Course reference.
+	 * @return string Element id, without the '#'.
+	 */
+	public static function course_anchor( int $course_id ): string {
+		return 'dcc-course-' . $course_id;
 	}
 }

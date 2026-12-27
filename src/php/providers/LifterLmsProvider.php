@@ -94,6 +94,7 @@ final class LifterLmsProvider implements LmsProviderInterface {
 		return array_merge(
 			$this->vocabulary_labels(),
 			[
+				'enrol_help'             => __( 'Enrol students in LifterLMS: open the course and use its Student Management box, or give them access through a membership or an access plan.', 'dantian-course-cadence' ),
 				'lesson_picker_help'     => __( 'Click a section to expand and select lessons.', 'dantian-course-cadence' ),
 				/* translators: <a> and </a> wrap a link to the LifterLMS Courses admin screen; keep the tags. */
 				'no_items_help'          => __( 'Publish a course under <a>Courses</a> first, then return here to create a timeline.', 'dantian-course-cadence' ),

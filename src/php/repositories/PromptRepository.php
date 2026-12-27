@@ -15,6 +15,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class PromptRepository {
 	/**
+	 * Prompt type (DB v2, D-21): the default. A student prompt's guidance, a trainer's session plan.
+	 */
+	public const TYPE_GUIDANCE = 'guidance';
+
+	/**
+	 * Prompt type (DB v2, D-21): a trainer notice for the whole class (D-23: trainer audience only).
+	 */
+	public const TYPE_NOTICE = 'notice';
+
+	/**
+	 * Session types a prompt may link to (D-08′): tutorials and clinics are the sessions.
+	 */
+	public const SESSION_TYPES = [ 'tutorial', 'clinic' ];
+
+	/**
+	 * A linked prompt's state (D-04′, D-24, D-27): linked; the session's week moved away from
+	 * the prompt's; the session is gone (cancelled, deleted or replaced); its date now falls
+	 * outside the timeline; or the admin kept the prompt's week for the session's current date (D-25).
+	 */
+	public const SESSION_STATES = [ 'linked', 'moved', 'gone', 'outside', 'kept' ];
+
+	/**
 	 * Table name.
 	 *
 	 * @var string
@@ -35,10 +57,18 @@ final class PromptRepository {
 	 * @return int Inserted prompt ID, or 0 on failure.
 	 */
 	public function create_prompt( array $data ): int {
-		$data               = $this->normalize_data( $data );
+		// D-23: a Notice only on a trainer prompt. D-35: the column is named only for a Notice;
+		// the default carries a Session plan, so a site whose v2 column is missing still saves it.
+		$type = self::resolve_type( $data['prompt_type'] ?? '', self::normalize_audience( $data['audience'] ?? 'student' ) );
+		unset( $data['prompt_type'] );
+		if ( self::TYPE_NOTICE === $type ) {
+			$data['prompt_type'] = self::TYPE_NOTICE;
+		}
+		$columns            = $this->normalize_data( $data );
+		$data               = $columns['data'];
 		$data['created_at'] = current_time( 'mysql' );
-
-		$formats = [ '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s' ];
+		$formats            = $columns['formats'];
+		$formats[]          = '%s';
 
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Custom plugin table write; not available via WP_Query.
@@ -68,6 +98,7 @@ final class PromptRepository {
 		// []), so a content-only update — the version-history rollback —
 		// silently detached the prompt from its timeline and corrupted its
 		// metadata. Partial payloads must never touch unspecified columns.
+		$data    = $this->resolve_type_for_update( $prompt_id, $data );
 		$columns = $this->normalize_columns( $data );
 		if ( empty( $columns['data'] ) ) {
 			return false;
@@ -285,6 +316,46 @@ final class PromptRepository {
 	}
 
 	/**
+	 * Prompts linked to a Training Hub session (1.1.0, S2 drift check), optionally only those
+	 * linked to the given sessions. Uses idx_prompts_session.
+	 *
+	 * @param int[]|null $session_ids Session ids, or null for every linked prompt.
+	 * @return array Prompt rows: id, timeline_id, week_number, subject, audience and the link columns.
+	 */
+	public function get_linked_prompts( ?array $session_ids = null ): array {
+		global $wpdb;
+		$columns = 'id, timeline_id, week_number, subject, audience, session_id, session_type, session_date, session_state';
+		if ( null === $session_ids ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; table via %i, $columns is a fixed literal; a drift check must read the live rows.
+			return (array) $wpdb->get_results( $wpdb->prepare( "SELECT {$columns} FROM %i WHERE session_id IS NOT NULL ORDER BY timeline_id, week_number, id", $this->table_name ), ARRAY_A );
+		}
+		$session_ids = array_values( array_unique( array_filter( array_map( 'absint', $session_ids ) ) ) );
+		if ( empty( $session_ids ) ) {
+			return [];
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $session_ids ), '%d' ) );
+		// phpcs:disable WordPress.DB.PreparedSQL,WordPress.DB.PreparedSQLPlaceholders,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; table via %i, $columns is a fixed literal, the IN list is a generated %d set splatted to match; a drift check must read the live rows.
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT {$columns} FROM %i WHERE session_id IN ({$placeholders}) ORDER BY timeline_id, week_number, id",
+				$this->table_name,
+				...$session_ids
+			),
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL,WordPress.DB.PreparedSQLPlaceholders,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+	}
+
+	/**
+	 * Whether any prompt is linked to a session (keeps the daily pass scheduled, D-02′).
+	 */
+	public function has_linked_prompts(): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; one indexed probe.
+		return null !== $wpdb->get_var( $wpdb->prepare( 'SELECT 1 FROM %i WHERE session_id IS NOT NULL LIMIT 1', $this->table_name ) );
+	}
+
+	/**
 	 * Get the maximum week number for a timeline.
 	 *
 	 * @param int $timeline_id Timeline ID.
@@ -495,9 +566,10 @@ final class PromptRepository {
 	}
 
 	/**
-	 * Normalize data.
+	 * Normalize a full row for INSERT, absent keys taking their creation defaults.
 	 *
 	 * @param array $data Data.
+	 * @return array{data: array, formats: array} Normalized columns + their wpdb formats, aligned.
 	 */
 	private function normalize_data( array $data ): array {
 		// Full-row normalization for INSERT — absent keys take creation
@@ -515,7 +587,67 @@ final class PromptRepository {
 			'linked_lessons' => [],
 		];
 
-		return $this->normalize_columns( array_merge( $defaults, $data ) )['data'];
+		return $this->normalize_columns( array_merge( $defaults, $data ) );
+	}
+
+	/**
+	 * The stored type a prompt may carry (D-23): `notice` only on a trainer prompt, else `guidance`.
+	 *
+	 * @param mixed  $type     Requested type.
+	 * @param string $audience The prompt's normalised audience.
+	 */
+	public static function resolve_type( $type, string $audience ): string {
+		return is_string( $type ) && self::TYPE_NOTICE === sanitize_key( $type ) && 'trainer' === $audience
+			? self::TYPE_NOTICE
+			: self::TYPE_GUIDANCE;
+	}
+
+	/**
+	 * A prompt row's type (D-21). A row read before the v2 column existed, or cached from then,
+	 * has no key and is a Session plan; a non-trainer row is never a Notice (D-23).
+	 *
+	 * @param array $prompt Prompt row.
+	 */
+	public static function type_of( array $prompt ): string {
+		return self::resolve_type( $prompt['prompt_type'] ?? self::TYPE_GUIDANCE, (string) ( $prompt['audience'] ?? '' ) );
+	}
+
+	/**
+	 * The audience a write stores: 'student' | 'trainer' | 'both', anything else 'student'.
+	 *
+	 * @param mixed $audience Requested audience.
+	 */
+	private static function normalize_audience( $audience ): string {
+		$audience = strtolower( sanitize_text_field( (string) $audience ) );
+		return in_array( $audience, [ 'student', 'trainer', 'both' ], true ) ? $audience : 'student';
+	}
+
+	/**
+	 * Settle `prompt_type` for a partial update against the row's audience (D-23, D-35).
+	 *
+	 * A requested type is resolved against the audience the row will have. It is written only
+	 * when it changes something: a Notice, or a Notice turning back into a Session plan, so a
+	 * site whose v2 column is missing keeps saving ordinary prompts. An audience moved off
+	 * `trainer` turns a Notice back into a Session plan.
+	 *
+	 * @param int   $prompt_id Prompt ID.
+	 * @param array $data      Partial payload.
+	 * @return array The payload with `prompt_type` set, or removed when nothing changes.
+	 */
+	private function resolve_type_for_update( int $prompt_id, array $data ): array {
+		$type_given = array_key_exists( 'prompt_type', $data );
+		if ( ! $type_given && ! array_key_exists( 'audience', $data ) ) {
+			return $data;
+		}
+		$current    = $this->get_prompt_by_id( $prompt_id ) ?? [];
+		$audience   = array_key_exists( 'audience', $data ) ? self::normalize_audience( $data['audience'] ) : self::normalize_audience( $current['audience'] ?? 'student' );
+		$was_notice = self::TYPE_NOTICE === ( $current['prompt_type'] ?? '' );
+		$type       = $type_given ? self::resolve_type( $data['prompt_type'], $audience ) : ( $was_notice ? self::resolve_type( self::TYPE_NOTICE, $audience ) : self::TYPE_GUIDANCE );
+		unset( $data['prompt_type'] );
+		if ( self::TYPE_NOTICE === $type || $was_notice ) {
+			$data['prompt_type'] = $type;
+		}
+		return $data;
 	}
 
 	/**
@@ -542,12 +674,15 @@ final class PromptRepository {
 		}
 
 		if ( array_key_exists( 'audience', $data ) ) {
-			$audience = strtolower( sanitize_text_field( (string) $data['audience'] ) );
-			if ( ! in_array( $audience, [ 'student', 'trainer', 'both' ], true ) ) {
-				$audience = 'student';
-			}
-			$out['data']['audience'] = $audience;
+			$out['data']['audience'] = self::normalize_audience( $data['audience'] );
 			$out['formats'][]        = '%s';
+		}
+
+		// D-21/D-23: an allow-list; a Notice only beside a trainer audience in the same write
+		// (an update resolved the row's audience first, in resolve_type_for_update()).
+		if ( array_key_exists( 'prompt_type', $data ) ) {
+			$out['data']['prompt_type'] = self::resolve_type( $data['prompt_type'], (string) ( $out['data']['audience'] ?? 'trainer' ) );
+			$out['formats'][]           = '%s';
 		}
 
 		if ( array_key_exists( 'subject', $data ) ) {
@@ -573,6 +708,32 @@ final class PromptRepository {
 		if ( array_key_exists( 'linked_lessons', $data ) ) {
 			$out['data']['linked_lessons'] = wp_json_encode( array_map( 'absint', (array) ( $data['linked_lessons'] ?? [] ) ) );
 			$out['formats'][]              = '%s';
+		}
+
+		// Session link (D-04′): written only by SessionLinkService when a prompt is linked or
+		// unlinked, so an ordinary write never names these columns (the D-35 rule). NULL clears.
+		if ( array_key_exists( 'session_id', $data ) ) {
+			$id                        = absint( $data['session_id'] );
+			$out['data']['session_id'] = $id > 0 ? $id : null;
+			$out['formats'][]          = '%d';
+		}
+
+		if ( array_key_exists( 'session_type', $data ) ) {
+			$type                        = sanitize_key( (string) $data['session_type'] );
+			$out['data']['session_type'] = in_array( $type, self::SESSION_TYPES, true ) ? $type : null;
+			$out['formats'][]            = '%s';
+		}
+
+		if ( array_key_exists( 'session_date', $data ) ) {
+			$date                        = (string) $data['session_date'];
+			$out['data']['session_date'] = 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ? $date : null;
+			$out['formats'][]            = '%s';
+		}
+
+		if ( array_key_exists( 'session_state', $data ) ) {
+			$state                        = sanitize_key( (string) $data['session_state'] );
+			$out['data']['session_state'] = in_array( $state, self::SESSION_STATES, true ) ? $state : null;
+			$out['formats'][]             = '%s';
 		}
 
 		return $out;

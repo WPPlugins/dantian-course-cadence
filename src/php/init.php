@@ -195,6 +195,13 @@ final class Plugin {
 		require_once DHCC_PLUGIN_DIR . '/src/php/services/WelcomeNotice.php';
 		( new WelcomeNotice() )->register();
 
+		// Session-linked prompts (D-17): the admin-only link capability, for REST and admin alike.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionLinkService.php';
+		SessionLinkService::register();
+		// S2 (D-02′): re-check linked prompts when Training Hub signals a session change.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionDriftService.php';
+		SessionDriftService::register();
+
 		// PERFORMANCE: CacheService is core - always load first.
 		require_once DHCC_PLUGIN_DIR . '/src/php/services/CacheService.php';
 

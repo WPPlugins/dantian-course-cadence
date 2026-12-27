@@ -15,9 +15,14 @@ const { __, sprintf } = wp.i18n;
  * @param {Object}   props              - Component props
  * @param {Array}    props.breakPeriods - Array of break period objects
  * @param {Function} props.onChange     - Callback when break periods change
+ * @param {boolean}  [props.locked]     - A save is out: the breaks are shown but not changed
  * @return {Element} React element
  */
-export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
+export const BreakPeriodsManager = ({
+	breakPeriods,
+	onChange,
+	locked = false,
+}) => {
 	// Stable client-side row identity. Rows are keyed on this id, never on the
 	// editable dates, so typing into a date input does not remount its row.
 	// The ids live beside the data (not inside it) so the saved payload keeps
@@ -56,6 +61,9 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 	});
 
 	const addBreakPeriod = () => {
+		if (locked) {
+			return;
+		}
 		nextIdRef.current += 1;
 		rowIds.push(nextIdRef.current);
 		pendingFocusRef.current = nextIdRef.current;
@@ -63,6 +71,9 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 	};
 
 	const removeBreakPeriod = (index) => {
+		if (locked) {
+			return;
+		}
 		// Next row's first field, else the previous row's, else the Add button.
 		const successor = rowIds[index + 1] ?? rowIds[index - 1];
 		pendingFocusRef.current = undefined === successor ? 'add' : successor;
@@ -96,7 +107,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 			'p',
 			{ className: 'dcc-hint' },
 			__(
-				'Add any break periods where prompts should not be scheduled. Week numbers will continue but dates will skip the break period.',
+				'Add any break periods where prompts should not be scheduled. The week number stays where it is during a break and carries on afterwards.',
 				'dantian-course-cadence'
 			)
 		),
@@ -133,6 +144,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 						'dantian-course-cadence'
 					),
 					value: breakPeriod.name,
+					readOnly: locked,
 					onChange: (e) =>
 						updateBreakPeriod(index, 'name', e.target.value),
 					className: 'dcc-break-name',
@@ -149,6 +161,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 					id: `dcc-break-start-${index}`,
 					type: 'date',
 					value: breakPeriod.start_date,
+					readOnly: locked,
 					onChange: (e) =>
 						updateBreakPeriod(index, 'start_date', e.target.value),
 					placeholder: __('Start date', 'dantian-course-cadence'),
@@ -171,6 +184,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 					id: `dcc-break-end-${index}`,
 					type: 'date',
 					value: breakPeriod.end_date,
+					readOnly: locked,
 					onChange: (e) =>
 						updateBreakPeriod(index, 'end_date', e.target.value),
 					placeholder: __('End date', 'dantian-course-cadence'),
@@ -182,6 +196,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 						type: 'button',
 						className: 'dcc-button--icon dcc-button-remove',
 						onClick: () => removeBreakPeriod(index),
+						'aria-disabled': locked ? 'true' : undefined,
 						'aria-label': breakPeriod.name
 							? sprintf(
 									/* translators: %s: break period name */
@@ -207,6 +222,7 @@ export const BreakPeriodsManager = ({ breakPeriods, onChange }) => {
 				ref: addButtonRef,
 				className: 'dcc-button dcc-button--secondary',
 				onClick: addBreakPeriod,
+				'aria-disabled': locked ? 'true' : undefined,
 			},
 			__('+ Add Break Period', 'dantian-course-cadence')
 		)

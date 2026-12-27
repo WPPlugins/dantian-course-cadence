@@ -86,18 +86,20 @@ final class NativeClassesRestController {
 				'callback'            => [ $this, 'update_class' ],
 				'permission_callback' => [ $this, 'check_permission' ],
 				'args'                => [
-					'id'         => [ 'validate_callback' => static fn( $v ) => is_numeric( $v ) && (int) $v > 0 ],
-					'label'      => [
+					'id'                => [ 'validate_callback' => static fn( $v ) => is_numeric( $v ) && (int) $v > 0 ],
+					'label'             => [
 						'sanitize_callback' => 'sanitize_text_field',
 						'validate_callback' => [ $this, 'validate_label' ],
 					],
-					'short_code' => [ 'sanitize_callback' => 'sanitize_text_field' ],
-					'year_label' => [ 'sanitize_callback' => 'sanitize_text_field' ],
-					'status'     => [
+					'short_code'        => [ 'sanitize_callback' => 'sanitize_text_field' ],
+					'year_label'        => [ 'sanitize_callback' => 'sanitize_text_field' ],
+					'status'            => [
 						'sanitize_callback' => 'sanitize_key',
 						'validate_callback' => [ $this, 'validate_status' ],
 					],
-					'notes'      => [ 'sanitize_callback' => 'wp_kses_post' ],
+					'notes'             => [ 'sanitize_callback' => 'wp_kses_post' ],
+					// Renaming to a name in use answers 409 unless this is true.
+					'confirm_duplicate' => [ 'sanitize_callback' => 'rest_sanitize_boolean' ],
 				],
 			]
 		);
@@ -116,6 +118,7 @@ final class NativeClassesRestController {
 					],
 					'role'       => [
 						'sanitize_callback' => 'sanitize_key',
+						'validate_callback' => [ $this, 'validate_role' ],
 						'default'           => 'student',
 					],
 				],
@@ -133,6 +136,7 @@ final class NativeClassesRestController {
 					'uid'  => [ 'validate_callback' => static fn( $v ) => is_numeric( $v ) && (int) $v > 0 ],
 					'role' => [
 						'sanitize_callback' => 'sanitize_key',
+						'validate_callback' => [ $this, 'validate_role' ],
 						'default'           => null,
 					],
 				],
@@ -174,6 +178,17 @@ final class NativeClassesRestController {
 	}
 
 	/**
+	 * Validate the `role` argument: a role this class table stores. An unknown one is refused, never
+	 * read as "student" on an add or as "every role" on a removal.
+	 *
+	 * @param mixed $value Raw role parameter.
+	 * @return bool
+	 */
+	public function validate_role( $value ): bool {
+		return is_string( $value ) && in_array( sanitize_key( $value ), [ 'student', 'instructor' ], true );
+	}
+
+	/**
 	 * Validate the `label` argument of an update: when supplied, it must not sanitise to empty.
 	 *
 	 * @param mixed $value Raw label parameter.
@@ -192,6 +207,7 @@ final class NativeClassesRestController {
 	 * @return array<string,mixed>
 	 */
 	private static function present_class( array $row ): array {
+		$row['id']         = (int) ( $row['id'] ?? 0 );
 		$row['created_at'] = DateHelper::utc_to_iso8601( (string) ( $row['created_at'] ?? '' ) );
 		$row['updated_at'] = DateHelper::utc_to_iso8601( (string) ( $row['updated_at'] ?? '' ) );
 		return $row;
@@ -235,28 +251,9 @@ final class NativeClassesRestController {
 	 * @return WP_REST_Response
 	 */
 	public function create_class( WP_REST_Request $request ): WP_REST_Response {
-		$label             = (string) $request->get_param( 'label' );
-		$confirm_duplicate = (bool) $request->get_param( 'confirm_duplicate' );
-
-		if ( ! $confirm_duplicate && '' !== $label ) {
-			$existing = NativeClassRepository::find_by_label( $label );
-			if ( null !== $existing ) {
-				return new WP_REST_Response(
-					[
-						'code'    => 'dhcc_duplicate_label',
-						'message' => sprintf(
-							/* translators: %s: existing class label */
-							__( 'A class named "%s" already exists — resubmit with confirm_duplicate to create it anyway.', 'dantian-course-cadence' ),
-							$label
-						),
-						'data'    => [
-							'status'            => 409,
-							'existing_class_id' => (int) $existing['id'],
-						],
-					],
-					409
-				);
-			}
+		$duplicate = $this->duplicate_label_response( (string) $request->get_param( 'label' ), $request );
+		if ( null !== $duplicate ) {
+			return $duplicate;
 		}
 
 		$result = ( new NativeClassService() )->create( $request->get_params() );
@@ -277,7 +274,13 @@ final class NativeClassesRestController {
 		$class_id = (int) $request->get_param( 'id' );
 		$class    = NativeClassRepository::find( $class_id );
 		if ( ! $class ) {
-			return new WP_REST_Response( [ 'error' => 'Not found' ], 404 );
+			return $this->error_response( self::class_not_found() );
+		}
+		if ( NativeClassRepository::would_share_label( $class, $request->get_params() ) ) {
+			$duplicate = $this->duplicate_label_response( (string) ( $request->get_param( 'label' ) ?? $class['label'] ), $request, $class_id );
+			if ( null !== $duplicate ) {
+				return $duplicate;
+			}
 		}
 		$result = ( new NativeClassService() )->update( $class_id, $request->get_params() );
 		if ( is_wp_error( $result ) ) {
@@ -326,14 +329,65 @@ final class NativeClassesRestController {
 		$student_id = (int) $request->get_param( 'uid' );
 		$role_param = $request->get_param( 'role' );
 		$role       = in_array( $role_param, [ 'student', 'instructor' ], true ) ? $role_param : null;
-		if ( ! ( new NativeClassService() )->remove_member( $class_id, $student_id, $role ) ) {
-			return new WP_REST_Response( [ 'error' => __( 'Could not remove the member from the class.', 'dantian-course-cadence' ) ], 500 );
+		if ( null === NativeClassRepository::find( $class_id ) ) {
+			return $this->error_response( self::class_not_found() );
+		}
+		$removed = ( new NativeClassService() )->remove_member( $class_id, $student_id, $role );
+		if ( 0 === $removed ) {
+			return $this->error_response( new \WP_Error( 'dhcc_member_not_found', __( 'That person is not in this class.', 'dantian-course-cadence' ), [ 'status' => 404 ] ) );
+		}
+		if ( false === $removed ) {
+			return $this->error_response( new \WP_Error( 'dhcc_member_remove_failed', __( 'Could not remove the member from the class.', 'dantian-course-cadence' ), [ 'status' => 500 ] ) );
 		}
 		return rest_ensure_response( [ 'success' => true ] );
 	}
 
 	/**
-	 * Map a service WP_Error to the controller's `{ error }` response, using the status it carries.
+	 * The 409 for a label another active class already has, unless the request confirms it.
+	 *
+	 * @param string          $label    Label as it would be stored.
+	 * @param WP_REST_Request $request  REST request object.
+	 * @param int             $class_id The class being changed; 0 for a new one.
+	 * @return WP_REST_Response|null Null when the write may go ahead.
+	 */
+	private function duplicate_label_response( string $label, WP_REST_Request $request, int $class_id = 0 ): ?WP_REST_Response {
+		if ( '' === $label || rest_sanitize_boolean( $request->get_param( 'confirm_duplicate' ) ?? false ) ) {
+			return null;
+		}
+		$existing = NativeClassRepository::find_by_label( $label, $class_id );
+		if ( null === $existing ) {
+			return null;
+		}
+		return new WP_REST_Response(
+			[
+				'code'    => 'dhcc_duplicate_label',
+				'message' => sprintf(
+					/* translators: %s: existing class label */
+					__( 'A class named "%s" already exists — resubmit with confirm_duplicate to go ahead anyway.', 'dantian-course-cadence' ),
+					$label
+				),
+				'data'    => [
+					'status'            => 409,
+					'existing_class_id' => (int) $existing['id'],
+				],
+			],
+			409
+		);
+	}
+
+	/**
+	 * The answer for a class id that matches no class.
+	 *
+	 * @return \WP_Error
+	 */
+	private static function class_not_found(): \WP_Error {
+		return new \WP_Error( 'dhcc_class_not_found', __( 'Class not found.', 'dantian-course-cadence' ), [ 'status' => 404 ] );
+	}
+
+	/**
+	 * Map a service WP_Error to WordPress's own REST error shape (`code`, `message`, `data.status`).
+	 *
+	 * `error` repeats the message for clients written against 1.0.
 	 *
 	 * @param \WP_Error $error Service error; its data may carry an HTTP `status`.
 	 * @return WP_REST_Response
@@ -343,8 +397,10 @@ final class NativeClassesRestController {
 		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
 		return new WP_REST_Response(
 			[
-				'code'  => $error->get_error_code(),
-				'error' => $error->get_error_message(),
+				'code'    => $error->get_error_code(),
+				'message' => $error->get_error_message(),
+				'data'    => [ 'status' => $status ],
+				'error'   => $error->get_error_message(),
 			],
 			$status
 		);

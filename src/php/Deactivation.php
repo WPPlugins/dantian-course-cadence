@@ -33,6 +33,7 @@ final class Deactivation {
 	private static function unschedule_cron(): void {
 		require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
 		CronScheduler::unschedule();
+		wp_unschedule_hook( CronScheduler::SESSION_PLAN_HOOK );
 
 		// The hourly email-retry queue is scheduled on activation — clear it too,
 		// or it orphans on deactivation (uninstall.php clears it, but uninstall only

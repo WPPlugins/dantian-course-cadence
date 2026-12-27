@@ -379,38 +379,47 @@ final class AdminService {
 		return array_merge(
 			$data,
 			[
-				'ajaxUrl'          => admin_url( 'admin-ajax.php' ),
-				'restNonce'        => wp_create_nonce( 'wp_rest' ),
-				'restRoot'         => rest_url( 'dhcc/v1/' ),
+				'ajaxUrl'              => admin_url( 'admin-ajax.php' ),
+				'restNonce'            => wp_create_nonce( 'wp_rest' ),
+				'restRoot'             => rest_url( 'dhcc/v1/' ),
 				// Where the workspace empty state sends the admin to create an entity:
 				// the provider's own course list, or the Classes page under Native
 				// (whose get_course_post_type() is '' — classes are not posts).
-				'entityAdminUrl'   => ( LmsProviderRegistry::active() ?? new NativeProvider() )->get_courses_admin_url(),
+				'entityAdminUrl'       => ( LmsProviderRegistry::active() ?? new NativeProvider() )->get_courses_admin_url(),
 				// R6: the members screen of a Native class, without the id. The workspace's
 				// "no enrolled students" warning appends the selected class id to make its
 				// "Enrol students" link. Empty under an LMS (or Training Hub), where
 				// enrolment lives in the LMS and there is no members screen to link to.
-				'membersUrlBase'   => Native\NativeClassesAdminPage::should_register()
+				'membersUrlBase'       => Native\NativeClassesAdminPage::should_register()
 					? admin_url( 'admin.php?page=dantian-course-cadence-classes&dhcc_action=members&class_id=' )
 					: '',
-				'isDev'            => defined( 'WP_DEBUG' ) && WP_DEBUG,
+				// UX-29: the prompt form links to the attachment allow-list; only an administrator can open it.
+				'attachmentDomainsUrl' => current_user_can( 'manage_options' )
+					? admin_url( 'admin.php?page=dantian-course-cadence-settings&tab=workflow#dhcc_allowed_attachment_domains' )
+					: '',
+				'isDev'                => defined( 'WP_DEBUG' ) && WP_DEBUG,
 				// Lets the workspace skip reads that are manage_options-only (the student head-count)
 				// instead of firing a request an instructor can only get a 403 from.
-				'canManageOptions' => current_user_can( 'manage_options' ),
+				'canManageOptions'     => current_user_can( 'manage_options' ),
 				// Settings → General → Date Format, so the workspace formats dates like every other screen.
-				'dateFormat'       => get_option( 'date_format' ),
+				'dateFormat'           => get_option( 'date_format' ),
 				// R-10: the active provider's entity labels ("Class" under Native,
 				// "Course" under an LMS) — the workspace components read their
 				// noun from here rather than hard-coding "course".
-				'entityLabels'     => CourseHelper::labels(),
+				'entityLabels'         => CourseHelper::labels(),
 				// R-22: lessons exist only under an LMS provider (Tutor / LifterLMS);
 				// the Native provider has no lesson concept, so the prompt dialogs
 				// hide the "Linked lessons" section rather than show an empty one.
-				'supportsLessons'  => 'native' !== ( LmsProviderRegistry::active() ?? new NativeProvider() )->get_id(),
+				'supportsLessons'      => 'native' !== ( LmsProviderRegistry::active() ?? new NativeProvider() )->get_id(),
+				// D-29: the LMS a lesson's read-only length comes from ("Set in Tutor LMS").
+				'lmsLabel'             => ( LmsProviderRegistry::active() ?? new NativeProvider() )->get_label(),
+				// 1.1.0: the prompt dialogs offer a Training Hub session picker only when Training Hub
+				// answers and the user holds the link capability (D-17: administrators for now).
+				'sessionLinking'       => SessionAllocation::is_available() && current_user_can( SessionLinkService::CAP ),
 				// R25: the placeholders the prompt dialogs can mention — the one list Settings
 				// shows too (PlaceholderHelper::get_advertised_placeholders()), never hard-coded in JS.
-				'placeholders'     => PlaceholderHelper::get_advertised_placeholders(),
-				'strings'          => [
+				'placeholders'         => PlaceholderHelper::get_advertised_placeholders(),
+				'strings'              => [
 					// R2-12: title the workspace by its menu label, not the
 					// plugin name — the only screen that didn't.
 					'heading' => __( 'Timelines & Prompts', 'dantian-course-cadence' ),

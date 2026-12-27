@@ -344,6 +344,24 @@ export const TimelineCreationModal = ({
 			  )
 			: '';
 
+	// C12: the preview (or its error) is drawn under the buttons, below the visible part of the
+	// dialog on most screens. After "Preview Copy" is pressed, focus moves to it, which scrolls it
+	// into view. A reload caused by changing an option keeps focus on that option.
+	const previewResultRef = useRef(null);
+	const previewRequestedRef = useRef(false);
+	useEffect(() => {
+		if (
+			!previewRequestedRef.current ||
+			('ok' !== previewResource.status && 'error' !== previewResource.status)
+		) {
+			return;
+		}
+		previewRequestedRef.current = false;
+		if (previewResultRef.current) {
+			previewResultRef.current.focus();
+		}
+	}, [previewResource.status]);
+
 	// Screen-reader channel for load failures; the visible notices below stay in
 	// the Copy panel. The list and preview stay loaded off the Copy tab, so a
 	// failure that lands while another tab shows is announced when the operator
@@ -563,12 +581,18 @@ export const TimelineCreationModal = ({
 			closing = true;
 			scheduleClose();
 		} catch (err) {
+			// A copy that ran out of time may have been made, so it is not called a failure.
 			reportError(
-				sprintf(
-					/* translators: %s: error message */
-					__('Failed to copy timeline: %s', 'dantian-course-cadence'),
-					err.message
-				)
+				'timeout' === err.code
+					? err.message
+					: sprintf(
+							/* translators: %s: error message */
+							__(
+								'Failed to copy timeline: %s',
+								'dantian-course-cadence'
+							),
+							err.message
+						)
 			);
 		} finally {
 			if (!closing) {
@@ -582,6 +606,7 @@ export const TimelineCreationModal = ({
 			return;
 		}
 
+		previewRequestedRef.current = true;
 		if (previewOn) {
 			previewResource.reload();
 		} else {
@@ -608,6 +633,15 @@ export const TimelineCreationModal = ({
 	useEffect(() => {
 		latestCloseRef.current = handleClose;
 	}, [handleClose]);
+
+	// Escape, the backdrop and the close buttons: refused while a request is out, so a timeline is not
+	// created behind a closed dialog. Once it is created, closing early is fine.
+	const requestClose = () => {
+		if (loading && null === closeTimerRef.current) {
+			return;
+		}
+		handleClose();
+	};
 
 	// APG tabs: Arrow keys wrap, Home/End jump; focus follows selection.
 	const handleTabKeyDown = (e) => {
@@ -654,31 +688,13 @@ export const TimelineCreationModal = ({
 	const selectedTimelineData = copyableTimelines.find(
 		(t) => t.id === parseInt(selectedTimeline, 10)
 	);
-	const timelineTypeName = formatTimelineType(form.timeline_type);
-	const createTimelineButtonLabel = sprintf(
-		/* translators: 1: timeline type, 2: course name */
-		__('Create %1$s timeline for %2$s', 'dantian-course-cadence'),
-		timelineTypeName,
-		courseName
-	);
 	const createButtonText =
 		loading && 'new' === activeTab
 			? __('Creating…', 'dantian-course-cadence')
-			: createTimelineButtonLabel;
+			: __('Create timeline', 'dantian-course-cadence');
 	const copyTimelineTypeLabel = selectedTimelineData
 		? formatTimelineType(selectedTimelineData.type)
 		: null;
-	const copyTimelineButtonLabel = selectedTimelineData
-		? sprintf(
-				/* translators: 1: timeline type, 2: course name */
-				__(
-					'Copy the %1$s timeline into %2$s',
-					'dantian-course-cadence'
-				),
-				copyTimelineTypeLabel,
-				courseName
-		  )
-		: __('Copy timeline', 'dantian-course-cadence');
 	const headerTitle = sprintf(
 		/* translators: %s: course name */
 		__('Create timeline for %s', 'dantian-course-cadence'),
@@ -686,7 +702,7 @@ export const TimelineCreationModal = ({
 	);
 	const copyButtonText = loading
 		? __('Copying…', 'dantian-course-cadence')
-		: copyTimelineButtonLabel;
+		: __('Copy timeline', 'dantian-course-cadence');
 	const rollingRangeLabel = __(
 		"Rolling — starts at each student's enrolment",
 		'dantian-course-cadence'
@@ -696,7 +712,7 @@ export const TimelineCreationModal = ({
 		Dialog,
 		{
 			labelledBy: 'dcc-modal-title',
-			onClose: handleClose,
+			onClose: requestClose,
 			returnFocus,
 			fallbackFocus,
 		},
@@ -708,7 +724,7 @@ export const TimelineCreationModal = ({
 				'button',
 				{
 					className: 'dcc-modal-close',
-					onClick: handleClose,
+					onClick: requestClose,
 					'aria-label': __('Close modal', 'dantian-course-cadence'),
 					type: 'button',
 				},
@@ -809,6 +825,7 @@ export const TimelineCreationModal = ({
 							{
 								id: 'timeline-type',
 								value: form.timeline_type,
+								disabled: loading,
 								onChange: (event) =>
 									setForm({
 										...form,
@@ -856,6 +873,7 @@ export const TimelineCreationModal = ({
 								id: 'timeline-start-date',
 								type: 'date',
 								value: form.start_date,
+								readOnly: loading,
 								onChange: (event) =>
 									setForm({
 										...form,
@@ -880,6 +898,7 @@ export const TimelineCreationModal = ({
 								id: 'timeline-end-date',
 								type: 'date',
 								value: form.end_date,
+								readOnly: loading,
 								onChange: (event) =>
 									setForm({
 										...form,
@@ -892,29 +911,31 @@ export const TimelineCreationModal = ({
 					form.timeline_type !== 'rolling' &&
 						createElement(BreakPeriodsManager, {
 							breakPeriods: form.break_periods || [],
+							locked: loading,
 							onChange: (breaks) =>
 								setForm({ ...form, break_periods: breaks }),
 						}),
 
-					// Visible text only: the screen-reader copy goes through announce().
-					status &&
-						createElement(
-							'p',
-							{
-								className:
-									'success' === statusType
-										? 'dcc-notice dcc-notice--success'
-										: 'dcc-notice dcc-notice--error',
-							},
-							status
-						),
 					createElement(DialogFooter, {
+						// Visible text only: the screen-reader copy goes through announce().
+						status:
+							status &&
+							createElement(
+								'p',
+								{
+									className:
+										'success' === statusType
+											? 'dcc-form-status dcc-form-success'
+											: 'dcc-form-status dcc-form-error',
+								},
+								status
+							),
 						secondary: createElement(
 							'button',
 							{
 								type: 'button',
 								className: 'dcc-button dcc-button--ghost',
-								onClick: handleClose,
+								onClick: requestClose,
 								disabled: loading,
 								'aria-label': __(
 									'Cancel and close modal',
@@ -928,7 +949,9 @@ export const TimelineCreationModal = ({
 							{
 								type: 'submit',
 								className: 'dcc-button',
-								disabled: loading,
+								// aria-disabled (not disabled) keeps focus on the button while
+								// it saves; handleCreateNew ignores a second submit.
+								'aria-disabled': loading ? 'true' : undefined,
 								'aria-busy': loading ? 'true' : 'false',
 							},
 							createButtonText
@@ -956,12 +979,6 @@ export const TimelineCreationModal = ({
 							'div',
 							{ className: 'notice notice-success' },
 							createElement('p', null, success)
-						),
-					error &&
-						createElement(
-							'div',
-							{ className: 'notice notice-error' },
-							createElement('p', null, error)
 						),
 					copyListError &&
 						createElement(
@@ -1031,6 +1048,7 @@ export const TimelineCreationModal = ({
 									{
 										id: 'source-timeline',
 										value: selectedTimeline,
+										disabled: loading,
 										onChange: (e) => {
 											setSelectedTimeline(e.target.value);
 											// A new source needs a new preview request.
@@ -1042,7 +1060,7 @@ export const TimelineCreationModal = ({
 										'option',
 										{ value: '' },
 										__(
-											'Select a timeline…',
+											'Select a timeline',
 											'dantian-course-cadence'
 										)
 									),
@@ -1093,6 +1111,7 @@ export const TimelineCreationModal = ({
 											null,
 											__('Timeline:', 'dantian-course-cadence')
 										),
+										' ',
 										sprintf(
 											/* translators: %s: timeline type name */
 											__('%s timeline', 'dantian-course-cadence'),
@@ -1110,6 +1129,7 @@ export const TimelineCreationModal = ({
 												'dantian-course-cadence'
 											)
 										),
+										' ',
 										isRollingTimeline(selectedTimelineData)
 											? rollingRangeLabel
 											: sprintf(
@@ -1135,6 +1155,7 @@ export const TimelineCreationModal = ({
 												'dantian-course-cadence'
 											)
 										),
+										' ',
 										String(selectedTimelineData.prompt_count || 0)
 									)
 								),
@@ -1152,6 +1173,7 @@ export const TimelineCreationModal = ({
 									id: 'copy-start-date',
 									type: 'date',
 									value: startDate,
+									readOnly: loading,
 									onChange: (e) => setStartDate(e.target.value),
 									required: true,
 								})
@@ -1165,7 +1187,9 @@ export const TimelineCreationModal = ({
 									createElement('input', {
 										type: 'checkbox',
 										checked: includeEdits,
+										'aria-disabled': loading ? 'true' : undefined,
 										onChange: (e) =>
+											!loading &&
 											setIncludeEdits(e.target.checked),
 										'aria-describedby':
 											'dcc-copy-include-edits-hint',
@@ -1188,6 +1212,13 @@ export const TimelineCreationModal = ({
 								)
 							),
 							createElement(DialogFooter, {
+								status:
+									error &&
+									createElement(
+										'p',
+										{ className: 'dcc-form-status dcc-form-error' },
+										error
+									),
 								secondary: createElement(
 									'button',
 									{
@@ -1206,7 +1237,8 @@ export const TimelineCreationModal = ({
 									{
 										type: 'submit',
 										className: 'dcc-button',
-										disabled: loading || !startDate,
+										disabled: !startDate,
+										'aria-disabled': loading ? 'true' : undefined,
 									},
 									copyButtonText
 								),
@@ -1215,7 +1247,11 @@ export const TimelineCreationModal = ({
 							previewError &&
 								createElement(
 									'div',
-									{ className: 'notice notice-error' },
+									{
+										className: 'notice notice-error',
+										ref: previewResultRef,
+										tabIndex: -1,
+									},
 									createElement('p', null, previewError)
 								),
 							previewEnabled &&
@@ -1231,7 +1267,7 @@ export const TimelineCreationModal = ({
 									{ className: 'dcc-copy-preview' },
 									createElement(
 										'h3',
-										null,
+										{ ref: previewResultRef, tabIndex: -1 },
 										__('Copy Preview', 'dantian-course-cadence')
 									),
 									createElement(

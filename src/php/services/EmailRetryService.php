@@ -106,13 +106,13 @@ final class EmailRetryService {
 	 * path omitted (a failed student email retried against a week containing
 	 * trainer prompts must not mail trainer-only content to a student).
 	 *
-	 * The resolved content is then re-scoped (PHP-8) to the course's active timeline
+	 * The resolved content is then re-scoped (PHP-8) to the rows' own timeline
 	 * and the shared week + audience predicate the weekly path uses: a prompt that has
 	 * since become trainer-only, moved to another timeline or another week is no longer
 	 * this email's content, so its row is superseded rather than sent (a superseded row
 	 * claims no delivery, so the prompt still goes out in its new week).
 	 *
-	 * DB v10 (R-08): rows a catch-up wrote (kind 'catchup') group per (user, course) instead and
+	 * DB v10 (R-08): rows a catch-up wrote (kind 'catchup') group per (user, course, timeline) instead and
 	 * retry as one catch-up email (retry_catchup_group()), each week still re-scoped the same way.
 	 *
 	 * Batch note: get_retryable_emails is ordered by sent_at with a LIMIT, so a
@@ -121,6 +121,12 @@ final class EmailRetryService {
 	 */
 	public function process_retries(): void {
 		$this->boot();
+		// Without a course source no course or role can be read. Leave the rows failed, no attempt
+		// used, for a run that has one; every one would otherwise be waived as "Course not found".
+		$provider = Providers\LmsProviderRegistry::active();
+		if ( null === $provider ) {
+			return;
+		}
 		$failed = $this->tracking->get_retryable_emails( self::MAX_RETRIES, self::BATCH_SIZE );
 
 		if ( empty( $failed ) ) {
@@ -147,12 +153,13 @@ final class EmailRetryService {
 		$timeline_service = new TimelineService();
 		$prompt_service   = new PromptService();
 
-		// Group per (user, course, week) — the unit of one weekly retry email. A user's failed
-		// catch-up rows for a course are one group across their weeks (R-08): the catch-up was one
-		// email, so its retry is one email too.
+		// Group per (user, course, timeline, week) — the unit of one weekly retry email. A user's
+		// failed catch-up rows for a course's timeline are one group across their weeks (R-08): the
+		// catch-up was one email, so its retry is one email too. The timeline is part of the key
+		// because week numbers belong to a timeline: a class's two runs never share an email.
 		$groups = [];
 		foreach ( $failed as $row ) {
-			$key = (int) $row['user_id'] . ':' . (int) $row['course_id'] . ':';
+			$key = (int) $row['user_id'] . ':' . (int) $row['course_id'] . ':' . (int) $row['timeline_id'] . ':';
 			if ( EmailTrackingRepository::KIND_CATCHUP === ( $row['kind'] ?? '' ) ) {
 				$key .= 'catchup';
 			} else {
@@ -161,9 +168,11 @@ final class EmailRetryService {
 			$groups[ $key ][] = $row;
 		}
 
-		// Per-batch caches keyed by course_id and "timeline_id:week_number".
+		// Per-batch caches keyed by timeline_id and "timeline_id:week_number".
 		$timeline_cache = [];
 		$prompt_cache   = [];
+		// The class's instructors per course: the recipient's role there decides which email is retried.
+		$instructors = [];
 
 		foreach ( $groups as $group ) {
 			$row     = $group[0];
@@ -188,14 +197,23 @@ final class EmailRetryService {
 				continue;
 			}
 
+			// The row's own timeline, not the course's active one: a failed Send now from another
+			// run of the class is retried with that run's content. A timeline that no longer exists
+			// can never be sent from, so its rows are waived rather than retried until exhausted.
 			$course_id          = (int) $row['course_id'];
-			$timeline_cache_key = $course_id;
+			$timeline_cache_key = (int) $row['timeline_id'];
 			if ( ! array_key_exists( $timeline_cache_key, $timeline_cache ) ) {
-				$timeline_cache[ $timeline_cache_key ] = $timeline_service->get_active_timeline( $course_id );
+				$timeline_cache[ $timeline_cache_key ] = $timeline_service->get_timeline_by_id( $timeline_cache_key );
 			}
 			$timeline = $timeline_cache[ $timeline_cache_key ];
 			if ( ! $timeline ) {
-				$mark( 'failed', 'No active timeline' );
+				$mark( 'waived', 'Timeline not found' );
+				continue;
+			}
+			// A row's timeline must be its own class's: never send one class's content to a member
+			// of another, whatever the row says.
+			if ( (int) $timeline['course_id'] !== $course_id ) {
+				$mark( 'waived', 'Timeline belongs to another class' );
 				continue;
 			}
 
@@ -210,10 +228,15 @@ final class EmailRetryService {
 				continue;
 			}
 
-			// Audience: rows don't record it, but the prompts do — a group that is
-			// exclusively trainer content must be styled/filtered as a trainer email.
+			// Audience: rows don't record it, so the recipient's role decides, by the weekly path's own
+			// rule (EmailService::get_users_for_course()): an instructor of the class gets the trainer
+			// email and never the student one, whatever the week's prompts are (H3). Trainer-only
+			// content for anyone else is a former trainer's, which skip_reason() then says.
+			if ( ! isset( $instructors[ $course_id ] ) ) {
+				$instructors[ $course_id ] = array_fill_keys( array_map( 'intval', $provider->get_course_instructors( $course_id ) ), true );
+			}
 			$audiences = array_unique( array_map( static fn( $p ) => (string) ( $p['audience'] ?? 'student' ), $prompts ) );
-			$audience  = ( [ 'trainer' ] === $audiences ) ? 'trainer' : 'student';
+			$audience  = ( isset( $instructors[ $course_id ][ (int) $row['user_id'] ] ) || [ 'trainer' ] === $audiences ) ? 'trainer' : 'student';
 
 			// Keep only what passes the weekly path's own week + audience predicate, so a mixed
 			// group sent as student cannot carry a prompt that has since become trainer-only. A
@@ -235,9 +258,10 @@ final class EmailRetryService {
 			// first failed attempt (paused dispatch, opt-out, un-enrolment).
 			// A terminal skip can never become sendable, so it is waived (neither sent nor failed,
 			// ignored by retry) rather than failed — a failure would inflate the failed KPI and keep
-			// being retried. A student's opt-out releases the rows instead (superseded): the student
-			// can opt back in, and the missed weeks must then surface as a pending catch-up rather
-			// than stay claimed by a waiver (RULINGS J1). A skip that can change stays failed, so an
+			// being retried. A student's opt-out or lapsed enrolment releases the rows instead
+			// (superseded): the student can opt back in or enrol again, and the missed weeks must
+			// then surface as a pending catch-up rather than stay claimed by a waiver (RULINGS J1,
+			// Q-1). A skip that can change stays failed, so an
 			// exhausted one still surfaces as a pending catch-up for the operator.
 			[ $skip_reason, $skip_status ] = $this->skip_reason( (int) $row['user_id'], $course_id, $audience, $timeline );
 			if ( '' !== $skip_reason ) {
@@ -253,8 +277,11 @@ final class EmailRetryService {
 				[ 'greeting_name' => PlaceholderHelper::resolve_greeting_name( $user ) ]
 			);
 
-			$subject = $this->email_service->build_subject( $course, (int) $row['week_number'], $audience, $context );
-			$body    = $this->email_service->build_body( $prompts, $context, $course, (int) $row['week_number'], $audience );
+			// D-41: a retried top-up keeps the weekly path's framing. It is a top-up when the user
+			// already holds another prompt of this week for this audience.
+			$top_up  = $this->is_top_up( (int) $row['user_id'], $course_id, $timeline, (int) $row['week_number'], $audience, $prompts, $prompt_service );
+			$subject = $this->email_service->build_subject( $course, (int) $row['week_number'], $audience, $context, $top_up );
+			$body    = $this->email_service->build_body( $prompts, $context, $course, (int) $row['week_number'], $audience, $top_up ? EmailSectionRenderer::top_up_line( (int) $row['week_number'] ) : '' );
 
 			// Same plain-text-alternative sender as the weekly path.
 			$sent = $this->email_service->send_html_email( $user->user_email, $subject, $body );
@@ -262,7 +289,7 @@ final class EmailRetryService {
 			if ( $sent ) {
 				$mark( 'sent' );
 			} else {
-				$mark( 'failed', 'Retry wp_mail returned false' );
+				$mark( 'failed', EmailService::failure_reason( 'Retry wp_mail returned false' ) );
 			}
 
 			// Throttle: 0.2s between retries.
@@ -271,10 +298,39 @@ final class EmailRetryService {
 	}
 
 	/**
+	 * D-41: does the user already hold another prompt of this week for this audience? The weekly
+	 * path's rule (EmailService::eligible_prompts_for()), asked of the prompts this retry is not
+	 * carrying: a retry of a first send is a first send, a retry of a top-up a top-up.
+	 *
+	 * @param int                 $user_id        Recipient.
+	 * @param int                 $course_id      Course ID.
+	 * @param array<string,mixed> $timeline       The failed rows' own timeline row.
+	 * @param int                 $week           Week number.
+	 * @param string              $audience       'student' or 'trainer'.
+	 * @param array<int,array>    $prompts        The prompts this retry sends.
+	 * @param PromptService       $prompt_service Prompt reads.
+	 * @return bool True when the email adds to a week the user already received part of.
+	 */
+	private function is_top_up( int $user_id, int $course_id, array $timeline, int $week, string $audience, array $prompts, PromptService $prompt_service ): bool {
+		$carried = array_flip( array_map( static fn( $p ) => (int) $p['id'], $prompts ) );
+		$others  = array_values(
+			array_filter(
+				EmailService::prompts_for_week_and_audience( $prompt_service->get_prompts_for_timeline_week( (int) $timeline['id'], $week ), $week, $audience ),
+				static fn( $p ) => ! isset( $carried[ (int) $p['id'] ] )
+			)
+		);
+		if ( empty( $others ) ) {
+			return false;
+		}
+
+		return ! empty( $this->tracking->get_received_prompts_map( $course_id, $week, $others, [ $user_id ] )[ $user_id ] );
+	}
+
+	/**
 	 * Retry one user's failed catch-up for one course as ONE catch-up email (R-08, RULINGS J2).
 	 *
 	 * Each week keeps the weekly retry's checks: its content is re-resolved and re-scoped to the
-	 * active timeline and the student week + audience predicate, a week with no content left fails
+	 * rows' timeline and the student week + audience predicate, a week with no content left fails
 	 * as 'No prompts for week', and a row whose prompt is no longer applicable is superseded. The
 	 * recipient is re-checked once (the checks are per user and course, not per week). The rows
 	 * still being retried are marked with one status in one update.
@@ -282,7 +338,7 @@ final class EmailRetryService {
 	 * @param array<int,array<string,mixed>> $group          The failed catch-up rows (one user, one course).
 	 * @param object                         $user           The recipient.
 	 * @param CourseRef                      $course         The course.
-	 * @param array<string,mixed>            $timeline       The course's active timeline row.
+	 * @param array<string,mixed>            $timeline       The failed rows' own timeline row.
 	 * @param PromptService                  $prompt_service Prompt reads.
 	 * @param array<string,array>            $prompt_cache   Per-batch legacy-week prompt cache, by reference.
 	 */
@@ -346,7 +402,7 @@ final class EmailRetryService {
 		if ( $sent ) {
 			$this->tracking->update_retry_statuses( $kept_ids, 'sent', '', $user_id );
 		} else {
-			$this->tracking->update_retry_statuses( $kept_ids, 'failed', 'Retry wp_mail returned false (catch-up)', $user_id );
+			$this->tracking->update_retry_statuses( $kept_ids, 'failed', EmailService::failure_reason( 'Retry wp_mail returned false (catch-up)' ), $user_id );
 		}
 
 		// Throttle: 0.2s between retries.
@@ -354,19 +410,19 @@ final class EmailRetryService {
 	}
 
 	/**
-	 * Resolve one week's content for a retry group, re-scoped to the course's active timeline.
+	 * Resolve one week's content for a retry group, re-scoped to the rows' own timeline.
 	 *
 	 * Prompt-keyed rows resolve by identity; a legacy (prompt_id NULL) row resolves its week's
 	 * student-visible prompts, merged unique by id. PHP-8: prompt-keyed content was resolved by
-	 * bare id, unscoped, so only prompts still on the active timeline are kept — and they alone
-	 * decide the audience, so a prompt moved elsewhere cannot tip the group into the wrong one.
+	 * bare id, unscoped, so only prompts still on the rows' timeline are kept. The caller
+	 * decides the audience, from the recipient's role in the class.
 	 *
 	 * @param array<int,array<string,mixed>> $rows           Failed rows of one week.
-	 * @param array<string,mixed>            $timeline       The course's active timeline row.
+	 * @param array<string,mixed>            $timeline       The failed rows' own timeline row.
 	 * @param int                            $week           The rows' week.
 	 * @param PromptService                  $prompt_service Prompt reads.
 	 * @param array<string,array>            $prompt_cache   Per-batch legacy-week prompt cache, by reference.
-	 * @return array<int,array<string,mixed>>|null The week's prompts on the active timeline (empty
+	 * @return array<int,array<string,mixed>>|null The week's prompts on the rows' timeline (empty
 	 *                                             when every one has moved off it), or null when the
 	 *                                             rows resolve to no prompt at all.
 	 */
@@ -435,17 +491,17 @@ final class EmailRetryService {
 	 * trainer guidance. Enrolment /
 	 * instructor membership is checked per group via the provider — bounded by BATCH_SIZE.
 	 *
-	 * Each reason carries the status its rows take. A student who left the course, or a trainer
-	 * who is no longer one or opted out of the weekly guidance, will not change back on its own,
-	 * so the row is waived. A student's course opt-out is one click from being undone, so the row
-	 * is released (superseded: no delivery claim, not failed, not retried) and the week returns
-	 * to Pending catch-ups once they opt back in. A paused dispatch or a missing course source
+	 * Each reason carries the status its rows take. A trainer who is no longer one or opted out
+	 * of the weekly guidance will not change back on their own, so the row is waived. A student's
+	 * course opt-out or lapsed enrolment can be undone (a late renewal), so the row is released
+	 * (superseded: no delivery claim, not failed, not retried) and the week returns to Pending
+	 * catch-ups once they opt back in or enrol again. A paused dispatch or a missing course source
 	 * can change, so the row stays failed.
 	 *
 	 * @param int                  $user_id   Recipient user ID.
 	 * @param int                  $course_id Course / class reference.
 	 * @param string               $audience  'student' or 'trainer'.
-	 * @param array<string, mixed> $timeline  The course's active timeline row.
+	 * @param array<string, mixed> $timeline  The failed rows' own timeline row.
 	 * @return array{0: string, 1: string} Skip reason recorded on the row ('' to proceed with the
 	 *                                     retry), and the status the skipped rows take.
 	 */
@@ -483,7 +539,9 @@ final class EmailRetryService {
 			return [ 'Skipped: no course source', 'failed' ];
 		}
 		if ( ! $provider->is_user_enrolled( $user_id, $course_id ) ) {
-			return [ 'Skipped: no longer enrolled', 'waived' ];
+			// Q-1: access can lapse and come back (a late renewal), so the week is released, not
+			// claimed. Nothing is pending for a student who is not enrolled.
+			return [ 'Skipped: no longer enrolled', EmailTrackingRepository::STATUS_SUPERSEDED ];
 		}
 
 		return [ '', '' ];

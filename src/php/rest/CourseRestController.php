@@ -19,6 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/BaseRestController.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/rest/RestNamespace.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/CourseYearResolver.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/LessonDurationService.php';
 
 /**
  * Course REST controller.
@@ -92,6 +93,35 @@ final class CourseRestController extends BaseRestController {
 					'course_id' => [
 						'required'          => true,
 						'sanitize_callback' => 'absint',
+					],
+				],
+				'permission_callback' => [ $this, 'check_admin_permission' ],
+			]
+		);
+
+		// 1.1.0 (D-29): the lesson picker's duration field, for a lesson whose LMS stores none.
+		RestNamespace::register_route(
+			'/lessons/(?P<lesson_id>\d+)/minutes',
+			[
+				'methods'             => WP_REST_Server::EDITABLE,
+				'callback'            => [ $this, 'set_lesson_minutes' ],
+				'args'                => [
+					'lesson_id' => [
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => [ $this, 'validate_positive_int' ],
+					],
+					'course_id' => [
+						'required'          => true,
+						'sanitize_callback' => 'absint',
+						'validate_callback' => [ $this, 'validate_positive_int' ],
+					],
+					// 0 clears the value.
+					'minutes'   => [
+						'required' => true,
+						'type'     => 'integer',
+						'minimum'  => 0,
+						'maximum'  => LessonDurationService::MAX_MINUTES,
 					],
 				],
 				'permission_callback' => [ $this, 'check_admin_permission' ],
@@ -260,6 +290,53 @@ final class CourseRestController extends BaseRestController {
 
 		$lessons = Providers\LmsProviderRegistry::active()?->get_course_lessons( $course_id ) ?? [];
 
-		return rest_ensure_response( $lessons );
+		// D-29: each lesson carries its duration and where it comes from (lms | cadence | none).
+		return rest_ensure_response( LessonDurationService::decorate( $lessons ) );
+	}
+
+	/**
+	 * Set or clear (minutes 0) the Cadence duration of one of a course's lessons (D-29).
+	 *
+	 * The lesson must be one the course lists, so the route writes no other post's meta. A lesson
+	 * whose LMS stores a duration is refused: that value is edited in the LMS.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error The lesson's duration after the write, or an error.
+	 */
+	public function set_lesson_minutes( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$lesson_id = (int) $request->get_param( 'lesson_id' );
+		$course_id = (int) $request->get_param( 'course_id' );
+		$minutes   = (int) $request->get_param( 'minutes' );
+
+		$in_course = false;
+		foreach ( Providers\LmsProviderRegistry::active()?->get_course_lessons( $course_id ) ?? [] as $topic ) {
+			foreach ( $topic['lessons'] ?? [] as $lesson ) {
+				if ( (int) ( $lesson['id'] ?? 0 ) === $lesson_id ) {
+					$in_course = true;
+					break 2;
+				}
+			}
+		}
+		if ( ! $in_course ) {
+			return new WP_Error( 'dhcc_lesson_not_in_course', __( 'That lesson is not one of this course’s lessons.', 'dantian-course-cadence' ), [ 'status' => 400 ] );
+		}
+
+		$result = LessonDurationService::set_cadence_minutes( $lesson_id, $minutes > 0 ? $minutes : null );
+		if ( 'set_in_lms' === $result ) {
+			return new WP_Error(
+				'dhcc_lesson_minutes_set_in_lms',
+				sprintf(
+					/* translators: %s: LMS name, e.g. "Tutor LMS" */
+					__( 'This lesson’s length is set in %s. Change it there.', 'dantian-course-cadence' ),
+					Providers\LmsProviderRegistry::active()?->get_label() ?? ''
+				),
+				[ 'status' => 409 ]
+			);
+		}
+		if ( true !== $result ) {
+			return new WP_Error( 'dhcc_lesson_minutes_failed', __( 'Unable to save the lesson’s length. Nothing was changed.', 'dantian-course-cadence' ), [ 'status' => 'invalid_minutes' === $result ? 400 : 500 ] );
+		}
+
+		return rest_ensure_response( LessonDurationService::of( $lesson_id ) );
 	}
 }

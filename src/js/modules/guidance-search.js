@@ -8,7 +8,7 @@
  */
 
 import { frontendConfig, getAjaxUrl } from 'dhcc-config';
-import { createLatestGate } from 'dhcc-api';
+import { createLatestGate, isSessionExpiredReply } from 'dhcc-api';
 import { announce, ensureLiveRegions } from 'dhcc-dom';
 
 const SELECTORS = {
@@ -177,8 +177,8 @@ function performSearch(form, keyword, container, gate) {
 		body,
 		signal: ticket.signal,
 	})
-		.then((res) => res.json())
-		.then((json) => {
+		.then(async (res) => ({ status: res.status, json: await res.json() }))
+		.then(({ status, json }) => {
 			if (!ticket.isLatest()) {
 				return;
 			}
@@ -189,7 +189,9 @@ function performSearch(form, keyword, container, gate) {
 				const message =
 					typeof serverMessage === 'string' && serverMessage
 						? serverMessage
-						: searchErrorText();
+						: searchErrorText(
+								'object' !== typeof json && isSessionExpiredReply(json, status)
+							);
 				showMessage(container, 'dcc-search-error', message);
 				announce(message, 'assertive');
 				return;
@@ -221,11 +223,18 @@ function performSearch(form, keyword, container, gate) {
 }
 
 /**
- * The generic search-failure string from the data island.
+ * The search-failure string from the data island.
  *
+ * @param {boolean} [expired=false] - The server refused the page's nonce or login: only a reload helps.
  * @return {string} Message.
  */
-function searchErrorText() {
+function searchErrorText(expired = false) {
+	if (expired) {
+		return frontendConfig.get(
+			'sessionExpiredMessage',
+			'Your session has expired. Reload the page and try again.'
+		);
+	}
 	return frontendConfig.get('searchError', 'Search failed. Please try again.');
 }
 

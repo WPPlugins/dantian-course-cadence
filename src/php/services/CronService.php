@@ -54,6 +54,7 @@ final class CronService {
 	public function register_hooks(): void {
 		add_action( 'dantian_course_cadence_weekly_guidance_dispatch', [ $this, 'handle_weekly_dispatch' ] );
 		add_action( EmailService::HOOK_CONTINUE, [ $this, 'handle_dispatch_continuation' ], 10, 4 );
+		add_action( 'dantian_course_cadence_session_plan_daily', [ $this, 'handle_session_plan_pass' ] );
 		add_action( 'init', [ Activation::class, 'ensure_cron_events' ], 20 );
 	}
 
@@ -69,17 +70,39 @@ final class CronService {
 	 * dispatch that throws must not also cost the site its cadence — the next run
 	 * would otherwise stay pinned to whatever late slot core last recorded.
 	 * `CronScheduler::reschedule()` moves the pre-dispatch preview with the dispatch it
-	 * is anchored to, so this path re-anchors both.
+	 * is anchored to, so this path re-anchors both. It is not a schedule change, so the
+	 * watchdog's anchor stays: a run that sent nothing or threw is still reported.
 	 */
 	public function handle_weekly_dispatch(): void {
 		try {
 			// Inside the try: a failed boot must still re-anchor the schedule in `finally`.
 			$this->boot();
+			$this->check_session_links();
 			$this->email_service->dispatch_weekly_emails();
 		} finally {
 			require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
-			CronScheduler::reschedule();
+			CronScheduler::reschedule( null, null, false );
 		}
+	}
+
+	/**
+	 * Run the daily session-plan pass (D-12): the session drift check (S2), then the week's trainer
+	 * guidance for a trainer on "only my sessions" allocated after the weekly dispatch (a no-op
+	 * until that dispatch completed).
+	 */
+	public function handle_session_plan_pass(): void {
+		$this->boot();
+		$this->check_session_links();
+		$this->email_service->dispatch_session_plans();
+	}
+
+	/**
+	 * The session drift check (S2, D-02′): daily and before each weekly dispatch. It only flags,
+	 * so a failure must never hold up a send; the next pass tries again.
+	 */
+	private function check_session_links(): void {
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionDriftService.php';
+		SessionDriftService::check_before_dispatch();
 	}
 
 	/**

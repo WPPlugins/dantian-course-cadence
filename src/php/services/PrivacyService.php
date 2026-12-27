@@ -305,7 +305,7 @@ final class PrivacyService {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- table name sanitized; personal-data exporter runs once per export request.
 		$edits = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, prompt_id, suggested_subject, suggested_body, reason, status, created_at FROM %i WHERE suggested_by = %d AND id <= %d ORDER BY id DESC LIMIT %d OFFSET %d',
+				'SELECT id, prompt_id, suggested_subject, suggested_body, reason, status, review_note, created_at FROM %i WHERE suggested_by = %d AND id <= %d ORDER BY id DESC LIMIT %d OFFSET %d',
 				$edit_table,
 				$user_id,
 				$ceiling,
@@ -346,6 +346,11 @@ final class PrivacyService {
 					[
 						'name'  => __( 'Status', 'dantian-course-cadence' ),
 						'value' => (string) $edit['status'],
+					],
+					[
+						'name'  => __( 'Reason for rejection', 'dantian-course-cadence' ),
+						// Only what the trainer is shown: an approval's note is the reviewer's own.
+						'value' => 'rejected' === $edit['status'] ? (string) $edit['review_note'] : '',
 					],
 					[
 						'name'  => __( 'Submitted at', 'dantian-course-cadence' ),
@@ -622,6 +627,35 @@ final class PrivacyService {
 								implode( ', ', $opted_out_kinds )
 							)
 							: __( 'Subscribed to all trainer emails', 'dantian-course-cadence' ),
+					],
+				],
+			];
+		}
+
+		// --- Trainer per-course session choice (D-09) ---
+		// A JSON map, per site, of the courses on which the trainer receives the weekly trainer
+		// guidance only in the weeks they run a tutorial or clinic.
+		if ( self::stored_user_option_forms( $user_id, EmailPrefsAjaxHandler::TRAINER_COURSE_MODE_KEY ) ) {
+			$own_session_ids = EmailPrefsAjaxHandler::get_trainer_own_session_courses( $user_id );
+			$data_items[]    = [
+				'group_id'    => 'dcc-preferences',
+				'group_label' => __( 'Guidance Preferences', 'dantian-course-cadence' ),
+				'item_id'     => 'dcc-trainer-course-mode-' . $user_id,
+				'data'        => [
+					[
+						'name'  => __( 'Trainer guidance weeks', 'dantian-course-cadence' ),
+						'value' => $own_session_ids
+							? sprintf(
+								/* translators: %s: comma-separated list of course IDs. */
+								_n(
+									'Only the weeks I run a tutorial or clinic, for course ID: %s',
+									'Only the weeks I run a tutorial or clinic, for course IDs: %s',
+									count( $own_session_ids ),
+									'dantian-course-cadence'
+								),
+								implode( ', ', $own_session_ids )
+							)
+							: __( 'Every week, for all courses', 'dantian-course-cadence' ),
 					],
 				],
 			];
@@ -1041,6 +1075,10 @@ final class PrivacyService {
 			// Some of the removed suggestions may have been pending: the badge count is stale.
 			PromptEditRepository::invalidate_pending_count();
 		}
+
+		// Remove the trainer's per-course session choice (D-11). Unlike the opt-outs, deleting it
+		// restores the default of every week's operational guidance, not mail the user refused.
+		$items_removed += self::delete_user_option_forms( $user_id, EmailPrefsAjaxHandler::TRAINER_COURSE_MODE_KEY, false );
 
 		// Remove trainer view-mode preference, both stored forms (count only what existed).
 		if ( ! $account_gone ) {

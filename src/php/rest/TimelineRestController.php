@@ -357,6 +357,37 @@ final class TimelineRestController extends BaseRestController {
 	}
 
 	/**
+	 * The refusal for a non-administrator whose timeline would take over from the running one.
+	 *
+	 * The running timeline is protected from an instructor's delete (D0047) and change (DS-07);
+	 * putting another one in front of it would have the same effect on students.
+	 *
+	 * @param int    $course_id   Course ID.
+	 * @param string $type        Timeline type.
+	 * @param string $start_date  Start date.
+	 * @param string $end_date    End date.
+	 * @param int    $timeline_id The timeline being changed; 0 for a new one.
+	 * @return WP_Error|null 403 dhcc_timeline_running, or null when the write is allowed.
+	 */
+	private function replaces_running_error( int $course_id, string $type, string $start_date, string $end_date, int $timeline_id = 0 ): ?WP_Error {
+		$candidate = [
+			'timeline_type' => $type,
+			'start_date'    => $start_date,
+			'end_date'      => $end_date,
+		];
+		if ( current_user_can( 'manage_options' )
+			|| ! $this->timeline_service->would_replace_running( $course_id, $candidate, current_time( 'mysql' ), $timeline_id ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'dhcc_timeline_running',
+			__( 'This change would make students follow a different timeline from the one running now. Change the dates so the running timeline stays the current one, or ask an administrator.', 'dantian-course-cadence' ),
+			[ 'status' => 403 ]
+		);
+	}
+
+	/**
 	 * Create a timeline record.
 	 *
 	 * @param WP_REST_Request $request REST request.
@@ -397,6 +428,11 @@ final class TimelineRestController extends BaseRestController {
 
 		if ( 'rolling' !== TimelineService::canonical_type( $type ) && TimelineService::ends_before_start( $start_date, $end_date ) ) {
 			return $this->end_before_start_error();
+		}
+
+		$replaces = $this->replaces_running_error( $course_id, $type, $start_date, $end_date );
+		if ( $replaces instanceof WP_Error ) {
+			return $replaces;
 		}
 
 		$timeline_id = $this->timeline_service->create_timeline(
@@ -478,6 +514,33 @@ final class TimelineRestController extends BaseRestController {
 			return $this->end_before_start_error();
 		}
 
+		// DS-07: the delete guard (D0047) and the past-week lock both read the timeline's dates, so
+		// the dates of a running timeline are guarded with them.
+		$now = current_time( 'mysql' );
+		if ( is_array( $existing ) && ! current_user_can( 'manage_options' ) && self::is_running( $existing, $now )
+			&& $this->timeline_service->change_unwinds_schedule(
+				$existing,
+				[
+					'timeline_type' => $type,
+					'start_date'    => $start_date,
+					'end_date'      => $end_date,
+					'meta'          => $merged_meta,
+				],
+				$now
+			)
+		) {
+			return new WP_Error(
+				'dhcc_timeline_running',
+				__( 'Only an administrator can change the type of a running timeline, end it earlier or move its weeks back.', 'dantian-course-cadence' ),
+				[ 'status' => 403 ]
+			);
+		}
+
+		$replaces = is_array( $existing ) ? $this->replaces_running_error( (int) $existing['course_id'], $type, $start_date, $end_date, $timeline_id ) : null;
+		if ( $replaces instanceof WP_Error ) {
+			return $replaces;
+		}
+
 		$updated = $this->timeline_service->update_timeline(
 			$timeline_id,
 			[
@@ -520,7 +583,10 @@ final class TimelineRestController extends BaseRestController {
 		$timeline_id = (int) $request->get_param( 'timeline_id' );
 
 		$timeline = $this->permitted_timeline( $timeline_id );
-		if ( $timeline && ! current_user_can( 'manage_options' ) ) {
+		if ( ! $timeline ) {
+			return new WP_Error( 'timeline_not_found', __( 'Timeline not found.', 'dantian-course-cadence' ), [ 'status' => 404 ] );
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
 			if ( self::is_running( $timeline, current_time( 'mysql' ) ) ) {
 				return new WP_Error(
 					'dhcc_timeline_running',

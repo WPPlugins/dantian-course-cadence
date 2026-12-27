@@ -413,11 +413,12 @@ final class PendingCatchupService {
 
 	/**
 	 * Whether a new enrolment of a course whose active timeline is $timeline is queued for the
-	 * automatic welcome catch-up (rulings M2 and N1): only an active fixed timeline queues.
+	 * automatic welcome catch-up (rulings M2 and N1): only an active fixed timeline queues. A
+	 * rolling timeline has one exception, per student: queues_rolling_week_one().
 	 *
 	 * Not on a rolling timeline: a fresh rolling enrolment starts at its own week 1 and has no
-	 * backlog, and the drain refuses rolling anyway, so a queued entry would only label the
-	 * student "Automatic catch-up queued" until the drain discarded it. Not without an active
+	 * backlog, and outside that exception the drain refuses it, so a queued entry would only label
+	 * the student "Automatic catch-up queued" until the drain discarded it. Not without an active
 	 * timeline (N1): a timeline created while the entry waited would have the drain send whatever
 	 * prompts existed then, often half-written, and nothing would send the weeks written later.
 	 * Such a student is not lost: once a timeline is active, catchup_allowed() holds and the
@@ -428,6 +429,45 @@ final class PendingCatchupService {
 	 */
 	public static function queues_automatic_catchup( ?array $timeline ): bool {
 		return ! empty( $timeline ) && ! TimelineService::is_rolling( $timeline );
+	}
+
+	/**
+	 * Whether a new enrolment of a rolling class is queued for its week 1 (H4, 2026-12-27; amends
+	 * ruling M2): the student joined on the send day, at or after the send time.
+	 *
+	 * Their weeks count from the day they join, so by the next weekly run they are in week 2 and no
+	 * run would ever send them week 1. A student who joins on any other day is still in week 1 at
+	 * the next run. An enrolment recorded for another day (backdated) queues nothing.
+	 *
+	 * @param array<string,mixed>|null $timeline        The course's active timeline, or null.
+	 * @param int                      $joined_at       When the enrolment happened (Unix time).
+	 * @param string|null              $enrollment_date The enrolment date the student's weeks count from (site-local).
+	 * @return bool
+	 */
+	public static function queues_rolling_week_one( ?array $timeline, int $joined_at, ?string $enrollment_date ): bool {
+		$joined = (string) wp_date( 'Y-m-d H:i:s', $joined_at );
+		return ! empty( $timeline )
+			&& substr( (string) $enrollment_date, 0, 10 ) === substr( $joined, 0, 10 )
+			&& self::rolling_week_one_missed( $timeline, $enrollment_date, $joined );
+	}
+
+	/**
+	 * Whether no weekly run will send a rolling student their week 1: they enrolled on the send day
+	 * and that day's send time has passed. False for a paused class, which sends nothing.
+	 *
+	 * @param array<string,mixed> $timeline        Active timeline row.
+	 * @param string|null         $enrollment_date Enrolment date (site-local).
+	 * @param string              $now             Site-local datetime (Y-m-d H:i:s).
+	 * @return bool
+	 */
+	public static function rolling_week_one_missed( array $timeline, ?string $enrollment_date, string $now ): bool {
+		$meta = json_decode( (string) ( $timeline['meta'] ?? '{}' ), true );
+		$day  = substr( (string) $enrollment_date, 0, 10 );
+		if ( '' === $day || ! TimelineService::is_rolling( $timeline ) || ( is_array( $meta ) && ! empty( $meta['email_paused'] ) ) ) {
+			return false;
+		}
+		$slot = CronScheduler::previous_occurrence( new \DateTimeImmutable( $day . ' 23:59:59' ), CronScheduler::get_dispatch_day(), CronScheduler::get_dispatch_time() );
+		return $slot->format( 'Y-m-d' ) === $day && $slot->format( 'Y-m-d H:i:s' ) <= $now;
 	}
 
 	/**

@@ -25,14 +25,16 @@ const { createElement } = wp.element;
  * @param {Object} props             - Component props
  * @param {string} props.heading     - Main heading text
  * @param {string} props.description - Description text
+ * @param {*}      [props.children]  - Lines shown under the description
  * @return {Element} React element
  */
-export const GuidanceHeader = ({ heading, description }) =>
+export const GuidanceHeader = ({ heading, description, children = null }) =>
 	createElement(
 		'div',
 		{ className: 'dcc-admin-header' },
 		createElement('h1', null, heading),
 		// Render the paragraph only when there is copy: an empty <p> is a
 		// blank element in the page and a stray gap under the heading.
-		description ? createElement('p', null, description) : null
+		description ? createElement('p', null, description) : null,
+		children
 	);

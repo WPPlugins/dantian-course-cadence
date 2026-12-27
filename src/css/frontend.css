@@ -12,6 +12,8 @@
 @import url(components/notices.css);
 @import url(components/buttons.css);
 @import url(components/badges.css);
+@import url(components/this-week.css);
+@import url(components/placeholder-hint.css);
 
 /* ==========================================================================
 	Touch (.claude/rules/css/wordpress.md > Touch, motion and feedback)
@@ -24,6 +26,17 @@
 	align-items: center;
 	justify-content: center;
 	min-block-size: var(--dcc-target-min);
+	font-family: inherit; /* a <button> otherwise takes the browser's font, not the page's */
+}
+
+/* Member pages use the plugin's own blue for a filled button; the base rule follows the wp-admin colour
+   scheme, which is not the site's. The label takes the page surface colour, so it stays legible when dark
+   mode swaps in the light blue (white on #6cb6ef is 2.2:1; #1a1f23 on it is 7.6:1). */
+.dcc-button:where(:not(.dcc-button--secondary, .dcc-button--ghost, .dcc-button--danger, .dcc-button--link, .dcc-button--icon)) {
+	--dcc-btn-bg: var(--dcc-primary);
+	--dcc-btn-fg: var(--dcc-bg-primary);
+	--dcc-btn-bg-hover: var(--dcc-primary-hover);
+	--dcc-btn-bg-active: var(--dcc-primary-hover);
 }
 
 .dcc-button:active,
@@ -87,6 +100,7 @@
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance :is(h1, h2, h3, h4, h5, h6, label, legend),
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance :is(h1, h2, h3, h4, h5, h6, label, legend),
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs :is(h1, h2, h3, h4, h5, h6, label, legend),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-this-week :is(h1, h2, h3, h4, h5, h6),
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance .description,
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance .description,
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance .description,
@@ -94,10 +108,13 @@
 		color: var(--dcc-text-primary);
 	}
 
+	/* The trainer header's view toggle is excluded like .dcc-button: it sits on the teal gradient in
+	   both schemes, so it keeps its own white (--dcc-primary there is 2.38:1). */
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-student-guidance a:where(:not(.dcc-button)),
 	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-all-courses-guidance a:where(:not(.dcc-button)),
-	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance a:where(:not(.dcc-button)),
-	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs a:where(:not(.dcc-button)) {
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-trainer-guidance a:where(:not(.dcc-button, .dcc-view-toggle-btn)),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-email-prefs a:where(:not(.dcc-button)),
+	:where(:root:not([data-theme="light"]) body.dcc-dark-mode-enabled) .dcc-this-week a {
 		color: var(--dcc-primary);
 	}
 
@@ -146,10 +163,25 @@
 	gap: var(--dcc-spacing-sm);
 }
 
+/* With dark mode on, the page's outer box is painted too: give it the cards' radius and some room,
+   so no square corner shows behind them and nothing touches its edge. */
+:root[data-theme="dark"] .dcc-all-courses-guidance {
+	padding: var(--dcc-spacing-md);
+	border-radius: var(--dcc-radius-xl);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-all-courses-guidance {
+		padding: var(--dcc-spacing-md);
+		border-radius: var(--dcc-radius-xl);
+	}
+}
+
 /* R2-14: the student page's quiet route to Email Preferences, at the foot of the page. */
 .dcc-student-prefs-link {
 	margin: var(--dcc-spacing-sm) 0 0;
-	font-size: 0.85em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 }
 
@@ -201,11 +233,11 @@
    (some FSE/Group blocks) it degrades to static, which is acceptable. The local
    --dcc-guidance-header-offset approximates the stuck header's height so a focused card
    control scrolls clear of it (scroll-margin, not scroll-padding, which would need the
-   root scroller and so a host-page side effect). Verify the height rendered. */
+   root scroller and so a host-page side effect). Measured 283px with a title, week buttons and the labelled search (front-end-look.spec.js). */
 @media (min-width: 640px) and (min-height: 40rem) {
 
 	.dcc-all-courses-guidance {
-		--dcc-guidance-header-offset: 10rem;
+		--dcc-guidance-header-offset: 18rem;
 	}
 
 	.dcc-guidance-header {
@@ -273,6 +305,10 @@
 	background: var(--dcc-bg-primary);
 	box-shadow: var(--dcc-shadow-card-sm);
 	position: relative;
+
+	/* A link to one subject (#dcc-course-N, from [dhcc_this_week]) lands with the card's title
+	   below the page's sticky guidance header (set at 640px and up), else a small gap. */
+	scroll-margin-block-start: var(--dcc-guidance-header-offset, var(--dcc-spacing-xl));
 }
 
 /* No hover elevation: the card is not a link (its controls are), so a lift on hover promised a
@@ -300,6 +336,7 @@
 	/* h2 under the guidance header's h1 (--dcc-text-2xl): one fluid step down, never the host h2 size. */
 	font-size: var(--dcc-text-xl);
 	line-height: 1.25;
+	overflow-wrap: anywhere;
 }
 
 .dcc-course-card__header {
@@ -321,7 +358,7 @@
 }
 
 .dcc-course-card__week-indicator {
-	font-size: 0.85em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	white-space: nowrap;
 }
@@ -337,7 +374,7 @@
 }
 
 .dcc-course-card__week-range {
-	font-size: 0.85em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 }
 
@@ -350,14 +387,51 @@
 }
 
 /*
- * TL-1: a closed-out series stays in the list (its past guidance is still
- * browsable) but must not compete visually with subjects the student is
- * actively studying. The header rule drops to the neutral border token so the
- * card reads as settled; the status is ALSO carried by the "Finished" text and
- * the completion notice, never by colour alone (WCAG 1.4.1).
+ * TL-1 / D-73: closed-out subjects share one quiet group after the cards. It
+ * must not compete with subjects the student is actively studying, so it has
+ * no card surface of its own: a neutral rule above, a heading, one line per
+ * subject. "Finished" is carried by the heading text, never by colour alone
+ * (WCAG 1.4.1).
  */
-.dcc-course-card--finished .dcc-course-card__header {
-	border-bottom-color: var(--dcc-border-default-alpha);
+.dcc-finished-subjects {
+	margin-top: var(--dcc-spacing-lg);
+	padding-top: var(--dcc-spacing-md);
+	border-top: 1px solid var(--dcc-border-default-alpha);
+}
+
+.dcc-finished-subjects .dcc-finished-subjects__title {
+	margin: 0 0 var(--dcc-spacing-xs);
+	font-size: var(--dcc-text-lg);
+}
+
+.dcc-finished-subjects__hint {
+	margin: 0 0 var(--dcc-spacing-sm);
+	color: var(--dcc-text-secondary);
+	font-size: var(--dcc-text-sm);
+}
+
+.dcc-finished-subjects__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: grid;
+	gap: var(--dcc-spacing-xs);
+}
+
+.dcc-finished-subjects__item {
+	scroll-margin-block-start: var(--dcc-guidance-header-offset, var(--dcc-spacing-xl));
+}
+
+/* WCAG 2.5.8: the link's line box is the target; padding lifts it to 24px. */
+.dcc-finished-subjects__link {
+	display: inline-block;
+	padding-block: 2px;
+	font-weight: var(--dcc-font-weight-semibold);
+	overflow-wrap: anywhere;
+}
+
+.dcc-finished-subjects__detail {
+	color: var(--dcc-text-secondary);
 }
 
 .dcc-guidance-section {
@@ -379,6 +453,10 @@
 	border-radius: var(--dcc-radius-xl);
 	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
 	background: var(--dcc-info-bg);
+
+	/* A meeting or document link has no spaces: without this one link makes the whole page scroll
+	   sideways on a phone (D3; WCAG 1.4.10). Inherited by the subject, text and attachments. */
+	overflow-wrap: anywhere;
 }
 
 /* The subject is a heading whose level follows where the list is placed (h4 or h5), so it
@@ -409,7 +487,7 @@
 	border-radius: var(--dcc-radius-lg);
 	background: var(--dcc-bg-primary);
 	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
-	font-size: 0.9rem;
+	font-size: var(--dcc-text-sm);
 	cursor: pointer;
 	list-style: none;
 }
@@ -447,6 +525,15 @@
 	align-items: center;
 	gap: var(--dcc-spacing-xs);
 	padding: 2px 0;
+}
+
+/* The link fills a 44px row, so it can be tapped (UX-01). */
+.dcc-attachments a {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	min-inline-size: 0;
+	min-block-size: var(--dcc-target-min);
 }
 
 .dcc-attachment-icon {
@@ -514,7 +601,7 @@
 	display: block;
 	margin-top: var(--dcc-spacing-xs);
 	opacity: 0.85;
-	font-size: 0.9em;
+	font-size: var(--dcc-text-sm);
 }
 
 /* ==========================================================================
@@ -562,7 +649,7 @@
 .dcc-progress-bar__label {
 	display: block;
 	margin-top: var(--dcc-spacing-xs);
-	font-size: 0.85em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 }
 
@@ -577,17 +664,27 @@
 
 .dcc-search-form {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--dcc-spacing-xs);
 }
 
+/* A visible label on its own line: a placeholder was the only visible one, and it was cut off on a phone. */
+.dcc-search-label {
+	flex: 1 0 100%;
+	font-size: var(--dcc-text-sm);
+	font-weight: var(--dcc-font-weight-medium);
+	color: var(--dcc-text-primary);
+}
+
 .dcc-search-input {
 	flex: 1;
+	min-inline-size: 0;
 	min-block-size: var(--dcc-target-min);
 	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
 	border: 1px solid var(--dcc-border-control);
 	border-radius: var(--dcc-radius-md);
-	font-size: 0.95em;
+	font-size: var(--dcc-text-base);
 	max-width: 400px;
 
 	/* Tokenised surface: without these the browser-native white field sits
@@ -608,15 +705,8 @@
    .dcc-button[hidden] in buttons.css keeps working. */
 .dcc-search-summary {
 	margin-block: 0 var(--dcc-spacing-xs);
-	font-size: 0.9em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
-}
-
-/* The UA placeholder grey measured 4.33:1 on the field; the secondary text token is 5.53:1 on
-   white (dark branch 9.11:1). opacity: 1 stops Firefox fading it further. */
-.dcc-search-input::placeholder {
-	color: var(--dcc-text-secondary);
-	opacity: 1;
 }
 
 /* The plugin supplies its own labelled, keyboard-reachable clear button; hide the
@@ -630,13 +720,13 @@
 .dcc-search-clear {
 	background: none;
 	border: none;
-	font-size: 1.3em;
+	font-size: var(--dcc-text-lg);
 	color: var(--dcc-text-light);
 	cursor: pointer;
 	padding: 2px var(--dcc-spacing-xs);
 	line-height: 1;
-	min-width: 44px;
-	min-height: 44px;
+	min-width: var(--dcc-target-min);
+	min-height: var(--dcc-target-min);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -661,11 +751,15 @@
 	margin-top: var(--dcc-spacing-sm);
 }
 
-/* The results are unbounded; inside the (sticky) header they must scroll themselves rather
-   than grow the header past the viewport. They hold links, so the region is reachable by keyboard. */
-.dcc-guidance-header .dcc-search-results {
-	max-block-size: min(50vh, 24rem);
-	overflow-y: auto;
+/* The results are unbounded. Where the header sticks (the same condition as its position rule) they
+   scroll themselves rather than grow it past the viewport, using the height the rest of the header
+   leaves; elsewhere they grow with the page. They hold links, so the region is reachable by keyboard. */
+@media (min-width: 640px) and (min-height: 40rem) {
+
+	.dcc-guidance-header .dcc-search-results {
+		max-block-size: calc(100vh - 21rem);
+		overflow-y: auto;
+	}
 }
 
 .dcc-search-results-list {
@@ -689,11 +783,11 @@
 	gap: var(--dcc-spacing-sm);
 	align-items: baseline;
 	text-decoration: none;
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 }
 
 .dcc-search-result-week {
-	font-size: 0.8em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-inverse);
 	background: var(--dcc-primary);
 	padding: 2px var(--dcc-spacing-xs);
@@ -702,11 +796,13 @@
 }
 
 .dcc-search-result-subject {
+	min-width: 0;
+	overflow-wrap: anywhere;
 	color: var(--dcc-primary);
 }
 
 .dcc-search-result-course {
-	font-size: 0.8em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	background: var(--dcc-bg-secondary);
 	padding: 2px var(--dcc-spacing-xs);
@@ -720,7 +816,7 @@
 }
 
 .dcc-search-result-snippet {
-	font-size: 0.85em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	margin: var(--dcc-spacing-2xs) 0 0;
 }
@@ -728,7 +824,7 @@
 .dcc-search-loading,
 .dcc-search-empty,
 .dcc-search-error {
-	font-size: 0.9em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	padding: var(--dcc-spacing-xs) 0;
 }
@@ -781,24 +877,31 @@
 @media (min-width: 640px) {
 
 	.dcc-week-navigation {
-		flex-direction: row;
+		flex-flow: row wrap; /* the page's column can be narrow on a wide screen */
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--dcc-spacing-md);
 		padding: var(--dcc-spacing-md) var(--dcc-spacing-lg);
+	}
+
+	/* In a row the text between the buttons wraps, not the button labels (on a phone they stack, full width). */
+	.dcc-week-navigation .dcc-nav-button {
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 }
 
 .dcc-nav-button {
 	display: inline-flex;
 	align-items: center;
+	border: 1px solid transparent; /* forced colours draw it; without one the button reads as plain text */
 	min-block-size: var(--dcc-target-min);
 	padding: var(--dcc-spacing-xs) var(--dcc-spacing-md);
 	background: var(--dcc-primary);
 	color: var(--dcc-text-inverse);
 	text-decoration: none;
 	border-radius: var(--dcc-radius-md);
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	transition: background 0.2s ease;
 }
 
@@ -845,11 +948,11 @@
 .dcc-nav-current {
 	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
-	font-size: 1.1em;
+	font-size: var(--dcc-text-base);
 }
 
 .dcc-nav-viewing {
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	color: var(--dcc-text-secondary);
 }
 
@@ -946,7 +1049,8 @@
 .dcc-trainer-header .dcc-course-name {
 	margin: 0 0 var(--dcc-spacing-xs) 0;
 	opacity: 0.95;
-	font-size: 1.1em;
+	font-size: var(--dcc-text-base);
+	overflow-wrap: anywhere;
 
 	/* An h2 when the page title is suppressed (heading="false"): keep the plain-line look, not
 	   the title's weight from .dcc-trainer-header h2 above. */
@@ -955,7 +1059,7 @@
 }
 
 /* The same name as an h2 (heading="false") takes the xl heading step, so it is never smaller than
-   the lg h3s below it (D0037). The p form above stays the 1.1em plain line. */
+   the lg h3s below it (D0037). The p form above stays the plain base-size line. */
 .dcc-trainer-header h2.dcc-course-name {
 	font-size: var(--dcc-text-xl);
 }
@@ -974,7 +1078,7 @@
 	color: var(--dcc-text-inverse);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
-	font-size: 0.9em;
+	font-size: var(--dcc-text-sm);
 }
 
 /* :active too: a touch screen has no hover, so a tap shows the same thicker underline at once. */
@@ -993,7 +1097,7 @@
 
 	/* Full-opacity white for body text on the gradient. White on the brand-teal gradient
 	   (#0f5c75 → #0a4a5f) is ≈ 7.5–9.7:1, clearing WCAG 1.4.3 with margin. (CSS-L-3) */
-	font-size: 0.95em;
+	font-size: var(--dcc-text-base);
 }
 
 /* View Mode Toggle */
@@ -1011,7 +1115,7 @@
 .dcc-toggle-label {
 	color: var(--dcc-text-inverse);
 	font-weight: var(--dcc-font-weight-semibold);
-	font-size: 0.9em;
+	font-size: var(--dcc-text-sm);
 	flex-basis: 100%;
 	margin-bottom: var(--dcc-spacing-xs);
 }
@@ -1042,8 +1146,8 @@
 	text-decoration: none;
 	border: 1px solid var(--dcc-text-inverse);
 	border-radius: var(--dcc-radius-md);
-	font-weight: 500;
-	font-size: 0.9em;
+	font-weight: var(--dcc-font-weight-medium);
+	font-size: var(--dcc-text-sm);
 	transition: var(--dcc-transition-interactive);
 	flex: 1;
 }
@@ -1196,12 +1300,11 @@
 	/* #646970 is 5.25:1 on #f9f9f9 and 5.08:1 on #f0f6fc but only 4.04:1 on #dcdcde; the on-tinted
 	   variant #50545a is 7.24:1 on #f9f9f9 and 7.00:1 on #f0f6fc, so it holds on every tint. */
 	color: var(--dcc-text-secondary-on-tinted);
-	font-size: 0.95em;
-	font-style: italic;
+	font-size: var(--dcc-text-base);
 }
 
 /* Reading (wordpress.md > Reading, status and honest numbers; DH-A5): prose a student or trainer
-   reads keeps to about 65 characters a line, set on the text element, never the page. The
+   reads keeps to about 75 characters a line, set on the text element, never the page. The
    trainer's section notes ran to ~143 characters at 1280px. Cards, forms and lists of controls
    keep their own width. */
 .dcc-prompt-body :is(p, li, blockquote),
@@ -1246,7 +1349,7 @@
 	padding: var(--dcc-spacing-sm);
 	border: 1px solid var(--dcc-border-control);
 	border-radius: var(--dcc-radius-md);
-	font-size: 0.875rem;
+	font-size: var(--dcc-text-sm);
 	font-family: inherit;
 
 	/* Tokenised surface — see .dcc-search-input (dark-scheme consistency). */
@@ -1277,8 +1380,16 @@
 }
 
 .dcc-suggest-edit-btn {
+	font-family: inherit;
 	font-size: var(--dcc-text-xs);
 	padding: var(--dcc-spacing-2xs) var(--dcc-spacing-sm);
+}
+
+/* Why a reviewer did not approve the trainer's suggestion (M10): under the badge, above the guidance. */
+.dcc-review-note {
+	margin-block: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
+	font-size: var(--dcc-text-sm);
+	overflow-wrap: anywhere;
 }
 
 /* UXR-09: the lock reason (PromptRenderer.php) was rendering at body-copy weight
@@ -1288,7 +1399,7 @@
 .dcc-edit-locked-reason {
 	display: block;
 	margin-block-start: var(--dcc-spacing-xs);
-	font-size: 0.875em;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 }
 
@@ -1481,14 +1592,15 @@
 	margin: 0 0 var(--dcc-spacing-sm) 0;
 	font-size: var(--dcc-text-lg);
 	color: var(--dcc-text-primary);
+	overflow-wrap: anywhere;
 }
 
 .dcc-course-item .dcc-course-status {
 	margin: 0 0 var(--dcc-spacing-md) 0;
 	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
 	border-radius: 999px;
-	font-size: 0.85em;
-	font-weight: 500;
+	font-size: var(--dcc-text-sm);
+	font-weight: var(--dcc-font-weight-medium);
 
 	/* A block-level pill, a flex row for its state icon: inline, it ran into the View Guidance
 	   button on the same line. */
@@ -1543,6 +1655,12 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--dcc-spacing-2xs);
+
+	/* "Your edit approved" carries a date, so it is wider than a phone's card in some languages:
+	   it wraps instead of pushing the page (UX-02). */
+	max-inline-size: 100%;
+	line-height: 1.25;
+	white-space: normal;
 }
 
 /* Behind @supports: a browser without masks would paint a solid square, so it shows no icon. */
@@ -1556,6 +1674,16 @@
 		block-size: 1.1em;
 		background-color: currentcolor;
 		mask: var(--dcc-status-icon) center / contain no-repeat;
+	}
+}
+
+/* The icon is a masked background, which forced colours would paint in the page's own colour. */
+@media (forced-colors: active) {
+
+	.dcc-badge[class*="dcc-badge--"]::before,
+	.dcc-course-status[class*="dcc-course-status--"]::before {
+		forced-color-adjust: none;
+		background-color: CanvasText;
 	}
 }
 
@@ -1616,6 +1744,13 @@
 	Year Filter (Trainer Course Selector)
 	========================================================================== */
 
+/* The "Show all years" link sits in a line of text, so it needs more than colour to stand out
+   (WCAG 1.4.1, axe link-in-text-block): an underline whatever the theme does to links. */
+.dcc-course-count a {
+	text-decoration-line: underline;
+	text-underline-offset: 2px;
+}
+
 .dcc-year-filter {
 	display: flex;
 	flex-wrap: wrap;
@@ -1625,7 +1760,7 @@
 }
 
 .dcc-filter-label {
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	color: var(--dcc-text-primary);
 	white-space: nowrap;
 }
@@ -1635,8 +1770,8 @@
 	padding: var(--dcc-spacing-xs) var(--dcc-spacing-sm);
 	border: 1px solid var(--dcc-border-control);
 	border-radius: var(--dcc-radius-sm);
-	background: var(--dcc-bg-primary);
-	font-size: 0.95em;
+	background-color: var(--dcc-bg-primary);
+	font-size: var(--dcc-text-base);
 	color: var(--dcc-text-primary);
 	cursor: pointer;
 	min-width: min(140px, 100%);
@@ -1694,7 +1829,7 @@
 .dcc-email-prefs p {
 	margin: 0 0 var(--dcc-spacing-lg);
 	color: var(--dcc-text-secondary);
-	font-size: 0.95em;
+	font-size: var(--dcc-text-base);
 }
 
 /* RF-14: the notice box already pads itself; the generic paragraph margin above (same specificity as
@@ -1703,9 +1838,10 @@
 	margin: 0;
 }
 
-/* "How we use this data": a disclosure on its own line, so its summary is a 44px target. Block
+/* "How we use this data" and the edit form's "Available placeholders": a disclosure on its own line, so its summary is a 44px target. Block
    padding, not a display change, so the native disclosure marker stays. */
-.dcc-email-prefs-disclosure > summary {
+.dcc-email-prefs-disclosure > summary,
+.dcc-placeholder-hint__list > summary {
 	min-block-size: var(--dcc-target-min);
 	padding-block: var(--dcc-spacing-sm);
 	cursor: pointer;
@@ -1733,7 +1869,7 @@
 .dcc-admin-preview__picker .dcc-button {
 	min-block-size: var(--dcc-target-min);
 	font-family: inherit;
-	font-size: 0.875rem;
+	font-size: var(--dcc-text-sm);
 }
 
 .dcc-admin-preview__picker select {
@@ -1757,7 +1893,7 @@
 	margin: 0 0 var(--dcc-spacing-sm);
 	padding: 0;
 	color: var(--dcc-text-secondary);
-	font-size: 0.95em;
+	font-size: var(--dcc-text-base);
 }
 
 .dcc-email-pref-row {
@@ -1794,7 +1930,7 @@
 	min-width: 0;
 	min-block-size: var(--dcc-target-min);
 	padding-block: var(--dcc-spacing-sm);
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	color: var(--dcc-text-primary);
 }
 
@@ -1812,11 +1948,13 @@
 /* A long course name wraps instead of truncating (WCAG 1.4.4 / 1.4.10: no information lost). */
 .dcc-email-pref-label span {
 	min-width: 0;
+	max-inline-size: var(--dcc-measure);
 	overflow-wrap: anywhere;
 }
 
+/* Empty until a save reports; a long error wraps rather than squeezing the label. */
 .dcc-email-pref-status {
-	flex-shrink: 0;
+	max-inline-size: 100%;
 }
 
 /* Autosave is active (JS-marked): the Save row is redundant. Enter can still submit. */
@@ -1828,6 +1966,12 @@
 
 	.dcc-email-pref-row {
 		flex-wrap: wrap;
+	}
+
+	/* What a save reports takes a line of its own, so it never squeezes the label. */
+	.dcc-email-pref-row .dcc-email-pref-status:not(:empty) {
+		flex-basis: 100%;
+		padding-block-end: var(--dcc-spacing-sm);
 	}
 }
 
@@ -1858,7 +2002,7 @@
 
 .dcc-linked-lessons li {
 	margin: var(--dcc-spacing-2xs) 0;
-	font-size: 0.875rem;
+	font-size: var(--dcc-text-sm);
 }
 
 .dcc-linked-lessons a {
@@ -1887,7 +2031,7 @@
 	Dark Mode — Frontend Member-Facing Surfaces (UXR-04; T0019 + D0038, 2026-11-08)
 	The member-facing shortcode roots ([dhcc_student] → .dcc-student-guidance /
 	.dcc-all-courses-guidance, [dhcc_trainer_edit] → .dcc-trainer-guidance,
-	[dhcc_email_prefs] → .dcc-email-prefs) go dark on either of two signals, and the
+	[dhcc_email_prefs] → .dcc-email-prefs, [dhcc_this_week] → .dcc-this-week since 2026-11-23) go dark on either of two signals, and the
 	host theme's explicit choice always wins (Jason, 2026-11-08):
 	  1. HOST: the theme declares `data-theme="dark"` on <html> → dark, whatever the
 	     plugin setting says (the UXR-04 trigger, kept by D0039 [EXCEPTION]; 2026-11-08 it
@@ -1911,7 +2055,8 @@
 :root[data-theme="dark"] .dcc-student-guidance,
 :root[data-theme="dark"] .dcc-all-courses-guidance,
 :root[data-theme="dark"] .dcc-trainer-guidance,
-:root[data-theme="dark"] .dcc-email-prefs {
+:root[data-theme="dark"] .dcc-email-prefs,
+:root[data-theme="dark"] .dcc-this-week {
 	--dcc-bg-primary: #1a1f23;
 	--dcc-bg-secondary: #23292d;
 	--dcc-bg-tertiary: #2b3237;
@@ -1931,11 +2076,6 @@
 	--dcc-primary: #6cb6ef;
 	--dcc-primary-hover: #8fc9f5;
 	--dcc-primary-light: rgba(108, 182, 239, 0.16);
-
-	/* RF-19: the course badge sits on --dcc-primary-light inside a prompt tinted --dcc-info-bg; the two
-	   translucent tints stack to rgb(41,70,94), where --dcc-primary #6cb6ef is only 4.48:1. The badge
-	   reads its own token: #8fc9f5 (the existing hover lightening, no new hue) = 5.5:1 on the stacked chip. */
-	--dcc-course-badge-text: #8fc9f5;
 
 	/* Heading ink must lighten with the surface: #0f5c75 is 2.22:1 on #1a1f23.
 	   #4aa8cb is 6.13:1 — a tonal lightening of the same teal, no new hue. */
@@ -1975,7 +2115,8 @@
 	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-student-guidance,
 	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-all-courses-guidance,
 	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-trainer-guidance,
-	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-email-prefs {
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-email-prefs,
+	:root:not([data-theme="light"]) body.dcc-dark-mode-enabled .dcc-this-week {
 		--dcc-bg-primary: #1a1f23;
 		--dcc-bg-secondary: #23292d;
 		--dcc-bg-tertiary: #2b3237;
@@ -1995,9 +2136,6 @@
 		--dcc-primary: #6cb6ef;
 		--dcc-primary-hover: #8fc9f5;
 		--dcc-primary-light: rgba(108, 182, 239, 0.16);
-
-		/* RF-19: see the host-theme block above (the two token blocks stay identical). */
-		--dcc-course-badge-text: #8fc9f5;
 
 		/* Heading ink must lighten with the surface: #0f5c75 is 2.22:1 on #1a1f23.
 		   #4aa8cb is 6.13:1 — a tonal lightening of the same teal, no new hue. */
@@ -2048,10 +2186,12 @@
 	.dcc-all-courses-guidance,
 	.dcc-trainer-guidance,
 	.dcc-email-prefs,
+	.dcc-this-week,
 	:root[data-theme="dark"] .dcc-student-guidance,
 	:root[data-theme="dark"] .dcc-all-courses-guidance,
 	:root[data-theme="dark"] .dcc-trainer-guidance,
-	:root[data-theme="dark"] .dcc-email-prefs {
+	:root[data-theme="dark"] .dcc-email-prefs,
+	:root[data-theme="dark"] .dcc-this-week {
 		--dcc-bg-primary: #fff;
 		--dcc-bg-secondary: #f9f9f9;
 		--dcc-bg-tertiary: #f0f0f1;
@@ -2068,7 +2208,6 @@
 		--dcc-primary: #0073aa;
 		--dcc-primary-hover: #005a87;
 		--dcc-primary-light: #e7f3ff;
-		--dcc-course-badge-text: #0073aa; /* RF-19: paper is light, so the badge falls back to the light primary. */
 		--dcc-trainer-heading: #0f5c75;
 		--dcc-info-bg: #f0f6fc;
 		--dcc-info-text: #135e96;

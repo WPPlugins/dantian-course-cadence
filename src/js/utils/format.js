@@ -119,7 +119,9 @@ export const renderListSubject = (subject, { week, courseName } = {}) => {
 		current_date: __('[date]', 'dantian-course-cadence'),
 	};
 
-	return text.replace(/\{([a-z_]+)\}/g, (match, key) =>
-		Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match
-	);
+	// `{key}`, or the legacy `{{key}}` taught before R-2 (mirrors PlaceholderHelper::TOKEN_PATTERN).
+	return text.replace(/\{\{([a-z_]+)\}\}|\{([a-z_]+)\}/g, (match, doubleKey, singleKey) => {
+		const key = doubleKey || singleKey;
+		return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match;
+	});
 };

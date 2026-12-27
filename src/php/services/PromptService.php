@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once DHCC_PLUGIN_DIR . '/src/php/repositories/PromptRepository.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/CacheService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/LessonDurationService.php';
 
 /**
  * Prompt service.
@@ -289,6 +290,14 @@ final class PromptService {
 			PromptEditRepository::invalidate_pending_count();
 		}
 
+		// D-35s: a deleted prompt leaves the Send now list.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SendNowService.php';
+		SendNowService::forget( $prompt_id );
+		// S2: and its drift check, if it was linked.
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionDriftService.php';
+		SessionDriftService::forget( $prompt_id );
+		SessionDriftService::links_changed();
+
 		// Invalidate cache after successful deletion.
 		if ( $prompt ) {
 			$this->invalidate_prompt_caches( (int) $prompt['timeline_id'] );
@@ -401,7 +410,12 @@ final class PromptService {
 	 *
 	 * @since 1.0.0
 	 * @param int $prompt_id Prompt ID.
-	 * @return array{can_move:bool, mode:string, reason:string, audience:string, sent_count:int, legacy_rows:int, week_number:int, max_week:int}|null
+	 * 1.1.0 (D-31) adds what the "Send it again" choice needs: `resendable_count` (the deliveries
+	 * a re-send would mark, see EmailTrackingRepository::count_resendable_for_prompt()) and
+	 * `due_week` (the fixed timeline's last dispatched week; null on a rolling timeline, where
+	 * no re-send is offered).
+	 *
+	 * @return array{can_move:bool, mode:string, reason:string, audience:string, sent_count:int, resendable_count:int, due_week:int|null, legacy_rows:int, week_number:int, max_week:int}|null
 	 *         Preflight verdict, or null when the prompt does not exist.
 	 */
 	public function get_move_preflight( int $prompt_id ): ?array {
@@ -440,15 +454,97 @@ final class PromptService {
 		}
 
 		return [
-			'can_move'    => 'ambiguous' !== $mode,
-			'mode'        => $mode,
-			'reason'      => $reason,
-			'audience'    => $audience,
-			'sent_count'  => $sent_count,
-			'legacy_rows' => $legacy_rows,
-			'week_number' => $week_number,
-			'max_week'    => $this->repository->get_max_week_number( $timeline_id ),
+			'can_move'         => 'ambiguous' !== $mode,
+			'mode'             => $mode,
+			'reason'           => $reason,
+			'audience'         => $audience,
+			'sent_count'       => $sent_count,
+			'resendable_count' => $tracking->count_resendable_for_prompt( $prompt_id ),
+			'due_week'         => $this->fixed_due_week( $timeline_id ),
+			'legacy_rows'      => $legacy_rows,
+			'week_number'      => $week_number,
+			'max_week'         => $this->repository->get_max_week_number( $timeline_id ),
 		];
+	}
+
+	/**
+	 * A fixed timeline's last dispatched week as at now.
+	 *
+	 * The later of the scheduled due week (TimelineService::calculate_due_week()) and the week the
+	 * last completed dispatch sent (DispatchAlertService::last_completed()): a manual run before
+	 * the slot sends the calendar week at run time, so that week has gone out although the
+	 * schedule says it is still to come. While a run is under way
+	 * (EmailService::dispatch_in_progress(): a pass running, or a capped run waiting for its next
+	 * pass) the calendar week is being sent, so it counts as gone out too. Neither run counts for
+	 * a timeline on a break that day: the dispatch skips it, and its week goes out after the break.
+	 *
+	 * @param int $timeline_id Timeline ID.
+	 * @return int|null The week (0 = nothing sent yet), or null for a rolling or missing timeline,
+	 *                  where each student has their own week.
+	 */
+	private function fixed_due_week( int $timeline_id ): ?int {
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/DispatchAlertService.php';
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailService.php';
+		$timelines = new TimelineService();
+		$timeline  = $timelines->get_timeline_by_id( $timeline_id );
+		if ( ! is_array( $timeline ) || TimelineService::is_rolling( $timeline ) ) {
+			return null;
+		}
+		$due       = $timelines->calculate_due_week( $timeline, current_time( 'mysql' ) );
+		$completed = DispatchAlertService::last_completed();
+		$ran_at    = $completed > 0 ? (string) wp_date( 'Y-m-d H:i:s', $completed ) : '';
+		if ( '' !== $ran_at && null === TimelineService::break_at( $timeline, $ran_at ) ) { // A run before the timeline started gives week 0.
+			$due = max( $due, $timelines->calculate_week_number( $timeline, $ran_at ) );
+		}
+		if ( EmailService::dispatch_in_progress() && null === TimelineService::break_at( $timeline, current_time( 'mysql' ) ) ) {
+			$due = max( $due, $timelines->calculate_week_number( $timeline, current_time( 'mysql' ) ) );
+		}
+		return $due;
+	}
+
+	/**
+	 * Whether a week of a fixed timeline has gone out, as the timeline stands now. The one question
+	 * that puts a moved prompt on the Send now list and that Send now asks again before it sends.
+	 *
+	 * @param int $timeline_id Timeline ID.
+	 * @param int $week        Week number.
+	 * @return bool False for a rolling or missing timeline.
+	 */
+	public function week_has_gone_out( int $timeline_id, int $week ): bool {
+		$due_week = $this->fixed_due_week( $timeline_id );
+		return null !== $due_week && $week <= $due_week;
+	}
+
+	/**
+	 * Why a "Send it again" move from $from_week to $target_week is refused, if it is (1.1.0).
+	 *
+	 * A re-send is the next dispatch of a later week sending the prompt again (D-31), so it is
+	 * offered only where that dispatch is still to come: a later week (resend_not_later) of a
+	 * fixed timeline (resend_rolling: on a rolling timeline students already past the week would
+	 * lose their claim and never be sent it) that has not gone out yet (resend_target_dispatched:
+	 * that is the manual Send now, D-35s). Rows from before the tracking upgrade cannot be tied
+	 * to this prompt (resend_legacy_rows, D-32).
+	 *
+	 * @param array $preflight   get_move_preflight() for the prompt.
+	 * @param int   $from_week   The week it is in.
+	 * @param int   $target_week The week it moves to.
+	 * @return string|null The refusal code, or null when a re-send is allowed.
+	 */
+	public function resend_refusal( array $preflight, int $from_week, int $target_week ): ?string {
+		if ( $target_week <= $from_week ) {
+			return 'resend_not_later';
+		}
+		if ( (int) $preflight['legacy_rows'] > 0 ) {
+			return 'resend_legacy_rows';
+		}
+		if ( null === $preflight['due_week'] ) {
+			return 'resend_rolling';
+		}
+		if ( $target_week <= (int) $preflight['due_week'] ) {
+			return 'resend_target_dispatched';
+		}
+		return null;
 	}
 
 	/**
@@ -522,15 +618,22 @@ final class PromptService {
 	 * For a shared {student, trainer} legacy week the move is audience-aware: only
 	 * the moving prompt's audience rows follow it (see get_move_preflight()).
 	 *
-	 * @param int $prompt_id     Prompt ID.
-	 * @param int $target_week   Destination week (>= 1).
-	 * @param int $expected_week Week the caller believes the prompt is at (concurrency check).
-	 * @return array{moved:bool, from_week:int, to_week:int, mode:string, legacy_rows_moved:int, sent_count:int}|string
+	 * @param int   $prompt_id     Prompt ID.
+	 * @param int   $target_week   Destination week (>= 1).
+	 * @param int   $expected_week Week the caller believes the prompt is at (concurrency check).
+	 * @param bool  $resend        1.1.0 (D-31): send it again in the later week to the people who
+	 *                             already had it — its deliveries become superseded in the same
+	 *                             transaction. The caller has checked the user may ask for this.
+	 * @param array $also_write    1.1.0: other prompt columns to write in the same transaction (a
+	 *                             session link, SessionLinkService::link()), so the move, the link and
+	 *                             the re-send commit or roll back together.
+	 * @return array{moved:bool, from_week:int, to_week:int, mode:string, legacy_rows_moved:int, sent_count:int, resent_count:int, target_dispatched:bool}|string
 	 *         Result array on success, or an error code string on refusal
 	 *         (prompt_not_found | week_changed | no_change | invalid_target_week |
-	 *         legacy_rows_ambiguous | role_resolution_unavailable | move_failed).
+	 *         legacy_rows_ambiguous | role_resolution_unavailable | move_failed |
+	 *         or a resend_refusal() code).
 	 */
-	public function move_prompt( int $prompt_id, int $target_week, int $expected_week ) {
+	public function move_prompt( int $prompt_id, int $target_week, int $expected_week, bool $resend = false, array $also_write = [] ) {
 		if ( $target_week < 1 ) {
 			return 'invalid_target_week';
 		}
@@ -553,6 +656,12 @@ final class PromptService {
 
 		if ( ! $preflight['can_move'] ) {
 			return $preflight['reason'];
+		}
+
+		// D-31/D-32: a re-send only where a later dispatch will send it, for rows tied to this prompt.
+		$refusal = $resend ? $this->resend_refusal( $preflight, $from_week, $target_week ) : null;
+		if ( null !== $refusal ) {
+			return $refusal;
 		}
 
 		$prompt      = $this->get_prompt_by_id( $prompt_id );
@@ -616,6 +725,22 @@ final class PromptService {
 			}
 		}
 
+		if ( [] !== $also_write && ! $this->repository->update_prompt( $prompt_id, $also_write ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
+			$wpdb->query( 'ROLLBACK' );
+			return 'move_failed';
+		}
+
+		$resent = 0;
+		if ( $resend ) {
+			$resent = $tracking->supersede_prompt_deliveries( $prompt_id, $target_week );
+			if ( false === $resent ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
+				$wpdb->query( 'ROLLBACK' );
+				return 'move_failed';
+			}
+		}
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- transaction control.
 		$wpdb->query( 'COMMIT' );
 
@@ -634,9 +759,31 @@ final class PromptService {
 				'mode'              => $preflight['mode'],
 				'legacy_rows_moved' => (int) $legacy_moved,
 				'sent_count'        => $preflight['sent_count'],
+				'resent_count'      => $resent,
 			],
 			get_current_user_id()
 		);
+
+		// D-34: on a fixed timeline, a week already dispatched gets no automatic send. D-35s: it goes
+		// on the Send now list instead; any other move takes it off.
+		$dispatched = $this->week_has_gone_out( $timeline_id, $target_week );
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/SendNowService.php';
+		if ( $dispatched ) {
+			SendNowService::record( $prompt_id, $timeline_id, $target_week );
+		} else {
+			SendNowService::forget( $prompt_id );
+		}
+
+		// D-28: a linked prompt moved by hand keeps its link; the move is the admin's choice, so the
+		// drift check re-reads its session and keeps (or clears) the flag rather than raising one.
+		// It reads the row once and does nothing for a prompt that is not linked.
+		try {
+			require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionDriftService.php';
+			( new SessionDriftService() )->after_manual_move( $prompt_id );
+		} catch ( \Throwable $e ) {
+			// The move has committed; the daily pass re-checks the link (D-02′).
+			unset( $e );
+		}
 
 		return [
 			'moved'             => true,
@@ -645,6 +792,8 @@ final class PromptService {
 			'mode'              => $preflight['mode'],
 			'legacy_rows_moved' => (int) $legacy_moved,
 			'sent_count'        => $preflight['sent_count'],
+			'resent_count'      => $resent,
+			'target_dispatched' => $dispatched,
 		];
 	}
 
@@ -720,7 +869,8 @@ final class PromptService {
 		}
 
 		if ( $ids ) {
-			_prime_post_caches( array_values( array_unique( $ids ) ), false, false );
+			// With the meta cache: each lesson's length is read too (D-29, LessonDurationService).
+			_prime_post_caches( array_values( array_unique( $ids ) ), false, true );
 		}
 	}
 
@@ -744,7 +894,8 @@ final class PromptService {
 
 		// Read every uncached lesson in one query so get_post() below is a cache hit rather than
 		// one SELECT per lesson.
-		_prime_post_caches( $ids, false, false );
+		// The meta cache too: D-29 reads each lesson's length (LessonDurationService).
+		_prime_post_caches( $ids, false, true );
 
 		foreach ( $ids as $lesson_id ) {
 			$post = get_post( $lesson_id );
@@ -752,10 +903,12 @@ final class PromptService {
 				continue;
 			}
 
-			$title = esc_html( $post->post_title );
-			$url   = esc_url( get_permalink( $post ) );
+			$title   = esc_html( $post->post_title );
+			$url     = esc_url( get_permalink( $post ) );
+			$minutes = LessonDurationService::of( (int) $post->ID )['minutes'];
+			$length  = null === $minutes ? '' : ' <span class="dcc-lesson-length">(' . esc_html( LessonDurationService::format( $minutes ) ) . ')</span>';
 
-			$items[] = '<li><a href="' . $url . '">' . $title . '</a></li>';
+			$items[] = '<li><a href="' . $url . '">' . $title . '</a>' . $length . '</li>';
 		}
 
 		if ( empty( $items ) ) {

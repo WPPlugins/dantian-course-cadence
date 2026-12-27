@@ -194,7 +194,7 @@ export const initTestSingle = () => {
 				fillSelect(
 					studentSelect,
 					items,
-					__('Select a student…', 'dantian-course-cadence')
+					__('Select a student', 'dantian-course-cadence')
 				);
 				setDisabled(sendButton, true);
 				announceLoaded(items.length);
@@ -211,7 +211,7 @@ export const initTestSingle = () => {
 				return;
 			}
 			showPlaceholder(
-				__('Error loading recipients', 'dantian-course-cadence'),
+				__('The recipients could not be loaded. Reload the page and try again.', 'dantian-course-cadence'),
 				'assertive'
 			);
 		}

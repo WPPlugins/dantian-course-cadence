@@ -158,12 +158,11 @@ final class WorkflowRestController extends BaseRestController {
 		cache_users( $suggested_by_ids );
 
 		// Enrich with user data.
-		$unknown_item = CourseHelper::labels()['unknown_item'];
 		foreach ( $pending as &$edit ) {
 			$suggested_by              = get_user_by( 'ID', $edit['suggested_by'] );
 			$edit['suggested_by_name'] = $suggested_by ? $suggested_by->display_name : __( 'Unknown', 'dantian-course-cadence' );
 
-			$edit['course_name'] = $course_titles[ (int) $edit['course_id'] ] ?? $unknown_item;
+			$edit['course_name'] = $course_titles[ (int) $edit['course_id'] ] ?? CourseHelper::unlisted_name( (int) $edit['course_id'] );
 		}
 
 		return rest_ensure_response( [ 'edits' => $pending ] );

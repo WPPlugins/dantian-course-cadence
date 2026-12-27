@@ -43,6 +43,25 @@ final class CourseHelper {
 	}
 
 	/**
+	 * The name to show for a course the provider's list leaves out: an archived class by its name,
+	 * marked as archived, and a deleted one by the provider's "unknown" label (DS-05).
+	 *
+	 * @param int $course_ref Opaque per-provider course reference.
+	 * @return string
+	 */
+	public static function unlisted_name( int $course_ref ): string {
+		$name = self::name( $course_ref );
+		if ( '' === $name ) {
+			return self::labels()['unknown_item'];
+		}
+		if ( 'native' !== LmsProviderRegistry::active()?->get_id() ) {
+			return $name;
+		}
+		/* translators: %s: class name */
+		return sprintf( __( '%s (archived)', 'dantian-course-cadence' ), $name );
+	}
+
+	/**
 	 * Whether the given course reference resolves to a real course for the
 	 * active provider. Provider-routed — never `get_post()` truthiness.
 	 *
@@ -102,6 +121,21 @@ final class CourseHelper {
 				static fn( array $c ) => in_array( $user_id, array_map( 'intval', $provider->get_course_instructors( $c['id'] ) ), true )
 			)
 		);
+	}
+
+	/**
+	 * Whether the user counts as a trainer on this site: a trainer account, or on the trainer list of
+	 * at least one course. The weekly trainer email goes to the course's list, so an administrator who
+	 * teaches a course under an LMS gets it with no trainer role on the account (M2). The account
+	 * test is the cheap one, so it is asked first.
+	 *
+	 * @param int $user_id WP user ID.
+	 * @return bool
+	 */
+	public static function is_trainer( int $user_id ): bool {
+		$provider = LmsProviderRegistry::active();
+		return null !== $provider && $user_id > 0
+			&& ( $provider->is_user_instructor_account( $user_id ) || [] !== self::instructor_courses_for( $user_id ) );
 	}
 
 	/**

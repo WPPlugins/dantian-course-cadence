@@ -1,5 +1,5 @@
 /**
- * Pending Suggestions admin page — confirm bulk Approve All / Reject All.
+ * Pending Suggestions admin page — confirm bulk Approve selected / Reject selected.
  *
  * The dialog is the shared one from admin-confirm.js, which also asks the per-row
  * Approve / Reject (`data-dcc-confirm`) questions.
@@ -50,8 +50,25 @@ import { ask } from './admin-confirm.js';
 			}
 
 			event.preventDefault();
-			ask( message, strings, function () {
+			const rejecting = 'bulk-reject' === action;
+			const labels = {
+				...strings,
+				confirm: rejecting ? strings.verb : strings.confirm,
+				note: rejecting ? strings.note : '',
+			};
+			ask( message, labels, function ( note ) {
 				confirmed = true;
+				if ( rejecting ) {
+					// One reason for every row rejected together; a textarea keeps its line breaks.
+					let field = form.querySelector( 'textarea[name="review_note"]' );
+					if ( ! field ) {
+						field = document.createElement( 'textarea' );
+						field.name = 'review_note';
+						field.hidden = true;
+						form.appendChild( field );
+					}
+					field.value = note;
+				}
 				form.requestSubmit( submitter || undefined );
 			} );
 		} );

@@ -30,6 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/Logger.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/renderers/EmailSectionRenderer.php';
 // PromptService / PendingCatchupService / EmailService are required in boot(), when a handler
 // runs: the pure static logic in this file (watchdog verdict, preview timing, classify) is
@@ -185,6 +186,14 @@ final class DispatchAlertService {
 		if ( self::preview_lead_days() > 0 && ! CronScheduler::deactivating() ) {
 			wp_schedule_event( self::next_preview_timestamp(), 'weekly', self::HOOK_PREVIEW );
 		}
+	}
+
+	/**
+	 * When a weekly dispatch last completed (Unix time), or 0 when never recorded. Readers outside
+	 * this class use it; EmailService's two dispatch exits are the only writers.
+	 */
+	public static function last_completed(): int {
+		return (int) get_option( self::OPTION_LAST_COMPLETED, 0 );
 	}
 
 	/**
@@ -357,17 +366,19 @@ final class DispatchAlertService {
 			default:
 				$lines[] = sprintf(
 					/* translators: 1: the occurrence that should have completed, 2: when a dispatch last completed */
-					__( 'The weekly guidance dispatch for %1$s never recorded completion (last completed dispatch: %2$s). Either it stopped part-way — some students may not have received this week\'s guidance — or the slot was skipped by the 23-hour rate limit because a dispatch had been triggered manually shortly before it.', 'dantian-course-cadence' ),
+					__( 'The weekly guidance dispatch for %1$s never recorded completion (last completed dispatch: %2$s). It stopped part-way, or another dispatch was still running when it started. Some students may not have received this week\'s guidance.', 'dantian-course-cadence' ),
 					$fmt( $prev->getTimestamp() ),
 					$last_ts ? $fmt( $last_ts ) : __( 'never', 'dantian-course-cadence' )
 				);
 				$lines[] = __( 'Check Course Cadence → Email Delivery for that week\'s sends and the debug log for a fatal error around that time; "Trigger weekly dispatch now" is safe either way — already-delivered guidance is never re-sent.', 'dantian-course-cadence' );
 		}
-		$lines[] = sprintf(
+		$scheduled = (int) wp_next_scheduled( CronScheduler::HOOK );
+		$lines[]   = $scheduled > 0 && $scheduled <= $now->getTimestamp()
+			// A3: the event still holds the time that was missed, which is not a next run.
+			/* translators: %s: date and time of the next regular weekly run */
+			? sprintf( __( 'The next regular run is %s.', 'dantian-course-cadence' ), $fmt( CronScheduler::get_next_timestamp() ) )
 			/* translators: %s: next scheduled run, or "none" */
-			__( 'Next scheduled run: %s.', 'dantian-course-cadence' ),
-			wp_next_scheduled( CronScheduler::HOOK ) ? $fmt( (int) wp_next_scheduled( CronScheduler::HOOK ) ) : __( 'none', 'dantian-course-cadence' )
-		);
+			: sprintf( __( 'Next scheduled run: %s.', 'dantian-course-cadence' ), $scheduled > 0 ? $fmt( $scheduled ) : __( 'none', 'dantian-course-cadence' ) );
 
 		$body = '';
 		foreach ( $lines as $line ) {
@@ -408,10 +419,11 @@ final class DispatchAlertService {
 	 * @param array|null      $timeline       Active or not-yet-started timeline row at $dispatch_at, or null.
 	 * @param string          $dispatch_at    Site-local datetime of the dispatch (Y-m-d H:i:s).
 	 * @param TimelineService $timelines      Week math.
-	 * @param callable        $student_prompt_count fn( int $timeline_id, int $week ): int — student-visible prompts for that week.
+	 * @param callable        $prompt_count   fn( int $timeline_id, int $week ): int — that week's prompts, every audience: the
+	 *                                        weekly loop holds a week back only when it has none (a trainer-only week sends).
 	 * @return array{status:string, week:int, detail:string} status: sends | rolling | break | paused | no_timeline | not_started (detail: start date) | no_content.
 	 */
-	public static function classify( ?array $timeline, string $dispatch_at, TimelineService $timelines, callable $student_prompt_count ): array {
+	public static function classify( ?array $timeline, string $dispatch_at, TimelineService $timelines, callable $prompt_count ): array {
 		if ( ! $timeline ) {
 			return [
 				'status' => 'no_timeline',
@@ -453,7 +465,7 @@ final class DispatchAlertService {
 				'detail' => '',
 			];
 		}
-		$count = (int) $student_prompt_count( (int) $timeline['id'], $week );
+		$count = (int) $prompt_count( (int) $timeline['id'], $week );
 		if ( $count < 1 ) {
 			return [
 				'status' => 'no_content',
@@ -478,12 +490,13 @@ final class DispatchAlertService {
 	 * With `$with_delivery`, a fixed-timeline class that would send is checked against the
 	 * recipient ledger through the weekly loop's own owed-prompt predicate
 	 * (EmailService::owed_prompts_for_entry(), RF-06): when it has recipients and every one of
-	 * them already holds the week's prompts, it moves to `up_to_date`. Only the preview asks for
-	 * it; the Trigger-now confirmation keeps the default and its no-recipient-count cost.
+	 * them already holds the week's prompts, it moves to `up_to_date`. The preview and the
+	 * Trigger-now confirmation both ask for it.
 	 *
 	 * @param string $dispatch_at   Site-local datetime of the dispatch (Y-m-d H:i:s).
-	 * @param bool   $with_delivery Also sort out classes whose recipients already hold the week (adds the `up_to_date` group).
-	 * @return array<string, list<array{title:string, status:string, week:int, detail:string}>> Rows keyed by status: sends, rolling, no_content, break, paused, not_started (and up_to_date with `$with_delivery`). A course with no timeline is left out.
+	 * @param bool   $with_delivery Also sort out classes whose recipients already hold the week (adds the `up_to_date` group)
+	 *                              and classes whose week nobody can receive (adds the `no_recipients` group, D-39).
+	 * @return array<string, list<array{title:string, status:string, week:int, detail:string, owed_trainers?:list<int>, notice_only?:list<int>, routing?:string[], trainer_week?:int, trainer_count?:int}>> Rows keyed by status: sends, rolling, no_content, break, paused, not_started (and up_to_date and no_recipients with `$with_delivery`). A course with no timeline is left out. With `$with_delivery`, a `sends` row also carries `owed_trainers` (the trainer ids the weekly loop owes) and `routing` (the session-routing lines, D-04/D-14; none when not session-linked), and a `rolling` row `trainer_week` and `trainer_count` (the week its trainers are owed and how many are owed it; absent when none is).
 	 */
 	public function dispatch_plan( string $dispatch_at, bool $with_delivery = false ): array {
 		$this->boot();
@@ -522,31 +535,36 @@ final class DispatchAlertService {
 			$weeks_by_timeline[ $timeline_id ] = $week;
 		}
 
-		$student_counts = [];
+		$prompt_counts = [];
 		if ( ! empty( $weeks_by_timeline ) ) {
 			$pairs = [];
 			foreach ( $weeks_by_timeline as $timeline_id => $week ) {
-				$pairs[] = [
-					'timeline_id' => $timeline_id,
-					'week'        => $week,
-				];
+				// Both audiences: the weekly loop sends a week that has any prompt, so a week with
+				// trainer prompts only (a session plan or a notice) is not "no content".
+				foreach ( [ 'student', 'trainer' ] as $audience ) {
+					$pairs[] = [
+						'timeline_id' => $timeline_id,
+						'week'        => $week,
+						'audience'    => $audience,
+					];
+				}
 			}
-			// get_prompts_for_timeline_weeks() groups rows by their OWN audience; the
-			// omitted 'audience' filters each pair to student|both server-side (July
-			// PHP-3), so the student-visible rows are split across the "_student" and
-			// "_both" keys and need re-merging (LEARNING-LOG 2026-07-05).
+			// get_prompts_for_timeline_weeks() groups rows by their OWN audience (each pair matches
+			// its audience or 'both'; one query returns each row once), so the week's rows are split
+			// across the "_student", "_trainer" and "_both" keys and are summed (LEARNING-LOG 2026-07-05).
 			$prompt_groups = $this->prompt_service->get_prompts_for_timeline_weeks( $pairs );
 			foreach ( $weeks_by_timeline as $timeline_id => $week ) {
-				$student_counts[ "{$timeline_id}:{$week}" ] =
+				$prompt_counts[ "{$timeline_id}:{$week}" ] =
 					count( $prompt_groups[ "{$timeline_id}_{$week}_student" ] ?? [] )
+					+ count( $prompt_groups[ "{$timeline_id}_{$week}_trainer" ] ?? [] )
 					+ count( $prompt_groups[ "{$timeline_id}_{$week}_both" ] ?? [] );
 			}
 		}
 
 		// classify() calls the counter only for a non-rolling timeline whose week is >= 1,
-		// and those are exactly the pairs pre-computed into $student_counts above.
-		$counter = static function ( int $timeline_id, int $week ) use ( $student_counts ): int {
-			return $student_counts[ "{$timeline_id}:{$week}" ] ?? 0;
+		// and those are exactly the pairs pre-computed into $prompt_counts above.
+		$counter = static function ( int $timeline_id, int $week ) use ( $prompt_counts ): int {
+			return $prompt_counts[ "{$timeline_id}:{$week}" ] ?? 0;
 		};
 
 		$groups = [
@@ -558,12 +576,31 @@ final class DispatchAlertService {
 			'not_started' => [],
 		];
 		if ( $with_delivery ) {
-			$groups['up_to_date'] = [];
+			$groups['up_to_date']    = [];
+			$groups['no_recipients'] = [];
 		}
 		foreach ( $courses as $course ) {
 			$r = self::classify( $timelines[ (int) $course->ID ] ?? null, $dispatch_at, $this->timeline_service, $counter );
-			if ( $with_delivery && 'sends' === $r['status'] && $this->recipients_hold_the_week( $course, $timelines[ (int) $course->ID ], $r['week'], $dispatch_at, $provider ) ) {
-				$r['status'] = 'up_to_date';
+			if ( $with_delivery && 'sends' === $r['status'] ) {
+				$owed = [];
+				if ( $this->recipients_hold_the_week( $course, $timelines[ (int) $course->ID ], $r['week'], $dispatch_at, $provider, $owed ) ) {
+					$r['status'] = 'up_to_date';
+				} else {
+					// D-39: the week has content but nobody can receive it (no member, everyone opted
+					// out, or a trainer-only week with no trainer reached): it will send nothing.
+					if ( 0 === (int) $owed['held'] && empty( $owed['owed'] ) ) {
+						$r['status'] = 'no_recipients';
+					}
+					// D-04: the trainers the weekly loop will owe, from its own predicate, and the
+					// session routing behind them (D-14 warns of a plan arriving after its session).
+					$r['owed_trainers'] = $owed['route']['owed_trainers'];
+					$r['notice_only']   = $owed['route']['notice_only'] ?? [];
+					$r['routing']       = SessionAllocation::admin_lines( $owed['route'], $owed['trainer_count'] );
+				}
+			}
+			// A rolling class's students share no week, but its trainers are mailed the timeline's own.
+			if ( $with_delivery && 'rolling' === $r['status'] ) {
+				$r += $this->rolling_trainers_owed( $course, $timelines[ (int) $course->ID ], $dispatch_at, $provider );
 			}
 			// Finished / not-yet-created timelines are the normal majority; not news. A
 			// not-started timeline is: the admin is told the class is waiting and when it begins.
@@ -577,21 +614,86 @@ final class DispatchAlertService {
 	}
 
 	/**
+	 * The week a dispatch would mail a rolling class's trainers, and how many of them it owes.
+	 *
+	 * Reads the weekly loop's own predicate (EmailService::owed_prompts_for_entry()), so a trainer who
+	 * opted out or already has the week is not counted. The students are left
+	 * out: each is in their own week, and this answers for the trainers alone.
+	 *
+	 * @param CourseRef   $course      Class.
+	 * @param array       $timeline    Its rolling timeline row at $dispatch_at.
+	 * @param string      $dispatch_at Site-local datetime of the dispatch.
+	 * @param object|null $provider    Active LMS provider.
+	 * @return array{}|array{trainer_week:int, trainer_count:int} Empty when no trainer is owed anything.
+	 */
+	private function rolling_trainers_owed( CourseRef $course, array $timeline, string $dispatch_at, ?object $provider ): array {
+		$trainer_ids = $this->email_service->get_users_for_course( (int) $course->ID, 'trainer' );
+		if ( empty( $trainer_ids ) ) {
+			return [];
+		}
+		// The opt-out checks read user meta: one query for the class's trainers, not one each.
+		update_meta_cache( 'user', $trainer_ids );
+		$week = $this->timeline_service->calculate_week_number( $timeline, $dispatch_at );
+		$owed = $this->email_service->owed_prompts_for_entry(
+			[
+				'course'      => $course,
+				'timeline_id' => (int) $timeline['id'],
+				'timeline'    => $timeline,
+				'is_rolling'  => true,
+				'week'        => $week,
+				'all_prompts' => $this->prompt_service->get_prompts_for_timeline_week( (int) $timeline['id'], $week ),
+				'student_ids' => [],
+				'trainer_ids' => $trainer_ids,
+			],
+			$provider,
+			$dispatch_at
+		)['owed'];
+
+		return empty( $owed ) ? [] : [
+			'trainer_week'  => $week,
+			'trainer_count' => count( $owed ),
+		];
+	}
+
+	/**
+	 * "week 2 goes to 3 trainers", for a rolling row that carries it.
+	 *
+	 * One sentence for the preview email and the Trigger-now dialog.
+	 *
+	 * @param array<string, mixed> $row A `rolling` row of dispatch_plan().
+	 * @return string '' when no trainer is owed anything.
+	 */
+	public static function rolling_trainers_label( array $row ): string {
+		$count = (int) ( $row['trainer_count'] ?? 0 );
+		if ( $count < 1 ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: 1: week number, 2: number of trainers */
+			_n( 'week %1$d goes to %2$d trainer', 'week %1$d goes to %2$d trainers', $count, 'dantian-course-cadence' ),
+			(int) $row['trainer_week'],
+			$count
+		);
+	}
+
+	/**
 	 * Whether a fixed-timeline class has delivered its week: nobody is owed a prompt and at least
 	 * one recipient already holds the week's prompts.
 	 *
 	 * Reads the weekly loop's own predicate (EmailService::owed_prompts_for_entry(), RF-06), never
-	 * a copy of it. "Nothing owed" alone is not "already sent": with no recipient, every student
-	 * opted out, or only trainers and no trainer prompt, nothing was ever sent, so the class stays
-	 * where classify() put it.
+	 * a copy of it, so session routing is included (D-04). "Nothing owed" alone is not "already
+	 * sent": with no recipient, every student opted out, or only trainers and no trainer prompt,
+	 * nothing was ever sent, so it is not "already sent": dispatch_plan() lists it as `no_recipients`
+	 * (D-39) from the `held` and `owed` this fills in.
 	 *
 	 * @param CourseRef   $course      Class.
 	 * @param array       $timeline    Its timeline row at $dispatch_at.
 	 * @param int         $week        Week the dispatch lands on.
 	 * @param string      $dispatch_at Site-local datetime of the dispatch.
 	 * @param object|null $provider    Active LMS provider.
+	 * @param array       $owed        Out: the predicate's answer (owed, held, route) plus `trainer_count`.
 	 */
-	private function recipients_hold_the_week( CourseRef $course, array $timeline, int $week, string $dispatch_at, ?object $provider ): bool {
+	private function recipients_hold_the_week( CourseRef $course, array $timeline, int $week, string $dispatch_at, ?object $provider, array &$owed = [] ): bool {
 		$timeline_id = (int) $timeline['id'];
 		$student_ids = $this->email_service->get_users_for_course( (int) $course->ID, 'student' );
 		$trainer_ids = $this->email_service->get_users_for_course( (int) $course->ID, 'trainer' );
@@ -614,6 +716,8 @@ final class DispatchAlertService {
 			$provider,
 			$dispatch_at
 		);
+
+		$owed = $result + [ 'trainer_count' => count( $trainer_ids ) ];
 
 		return $result['held'] > 0 && empty( $result['owed'] );
 	}
@@ -646,6 +750,7 @@ final class DispatchAlertService {
 
 			$body  = self::preview_section( __( 'Will send', 'dantian-course-cadence' ), $groups['sends'], 'sends' );
 			$body .= self::preview_section( __( 'Already sent for this week — every recipient has it', 'dantian-course-cadence' ), $groups['up_to_date'], 'up_to_date' );
+			$body .= self::preview_section( __( 'No recipients — the week has content but nobody can receive it, so nothing will be sent', 'dantian-course-cadence' ), $groups['no_recipients'], 'no_recipients' );
 			$body .= self::preview_section( __( 'Rolling cohorts — each student receives their own week', 'dantian-course-cadence' ), $groups['rolling'], 'rolling' );
 			$body .= self::preview_section( __( 'No content authored for their week — nothing will be sent', 'dantian-course-cadence' ), $groups['no_content'], 'no_content' );
 			$body .= self::preview_section( __( 'Held for a scheduled break', 'dantian-course-cadence' ), $groups['break'], 'break' );
@@ -716,6 +821,16 @@ final class DispatchAlertService {
 				);
 			}
 
+			// D-39: the count is added only when there is one, so the common subject is unchanged.
+			$no_recipients = count( $groups['no_recipients'] );
+			if ( $no_recipients > 0 ) {
+				$subject .= sprintf(
+					/* translators: %d: classes whose week has content but no one to receive it */
+					_n( ' (%d with no recipients)', ' (%d with no recipients)', $no_recipients, 'dantian-course-cadence' ),
+					$no_recipients
+				);
+			}
+
 			$sent = $this->email_service->send_admin_email( $subject, $heading, $body );
 			if ( $sent ) {
 				update_option( self::OPTION_PREVIEW_SENT_FOR, $dispatch_ts, false );
@@ -723,14 +838,15 @@ final class DispatchAlertService {
 			Logger::log_info(
 				'dispatch preview sent',
 				[
-					'dispatch_at' => $dispatch_at,
-					'sends'       => $sending_count,
-					'rolling'     => $rolling_count,
-					'up_to_date'  => $sent_count,
-					'no_content'  => count( $groups['no_content'] ),
-					'break'       => count( $groups['break'] ),
-					'behind'      => (int) $totals['total_students'],
-					'sent'        => $sent,
+					'dispatch_at'   => $dispatch_at,
+					'sends'         => $sending_count,
+					'rolling'       => $rolling_count,
+					'up_to_date'    => $sent_count,
+					'no_recipients' => $no_recipients,
+					'no_content'    => count( $groups['no_content'] ),
+					'break'         => count( $groups['break'] ),
+					'behind'        => (int) $totals['total_students'],
+					'sent'          => $sent,
 				]
 			);
 		} catch ( \Throwable $e ) {
@@ -763,9 +879,13 @@ final class DispatchAlertService {
 					$detail = sprintf( __( 'week %1$d, %2$s', 'dantian-course-cadence' ), $row['week'], $prompts );
 					break;
 				case 'up_to_date':
+				case 'no_recipients':
 				case 'no_content':
 					/* translators: %d: week number */
 					$detail = sprintf( __( 'week %d', 'dantian-course-cadence' ), $row['week'] );
+					break;
+				case 'rolling':
+					$detail = self::rolling_trainers_label( $row );
 					break;
 				case 'break':
 					$detail = $row['detail'];
@@ -777,11 +897,17 @@ final class DispatchAlertService {
 				default:
 					$detail = '';
 			}
+			// D-04/D-14: a session-linked class says who gets the trainer guidance, and warns of a
+			// plan that arrives after its session.
+			$routing = '';
+			if ( ! empty( $row['routing'] ) ) {
+				$routing = '<ul>' . implode( '', array_map( static fn( $line ): string => '<li>' . esc_html( (string) $line ) . '</li>', $row['routing'] ) ) . '</ul>';
+			}
 			if ( '' !== $detail ) {
 				/* translators: 1: course title, 2: detail (week and prompt count, break name, or start date) */
-				$items .= '<li>' . sprintf( __( '%1$s — %2$s', 'dantian-course-cadence' ), esc_html( $row['title'] ), esc_html( $detail ) ) . '</li>';
+				$items .= '<li>' . sprintf( __( '%1$s — %2$s', 'dantian-course-cadence' ), esc_html( $row['title'] ), esc_html( $detail ) ) . $routing . '</li>';
 			} else {
-				$items .= '<li>' . esc_html( $row['title'] ) . '</li>';
+				$items .= '<li>' . esc_html( $row['title'] ) . $routing . '</li>';
 			}
 		}
 		/* translators: 1: label, 2: count */

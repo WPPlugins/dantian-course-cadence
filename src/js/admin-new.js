@@ -13,7 +13,7 @@ import { PendingEdits } from './components/PendingEdits.js';
 import { TimelineExplorer } from './components/timeline/TimelineExplorer.js';
 import { ErrorBoundary } from './components/ErrorBoundary.js';
 import { setSiteDateFormat } from './utils/format.js';
-import { createRestClient } from './utils/api.js';
+import { DIALOG_TIMEOUT_MS, createRestClient } from './utils/api.js';
 
 const { createElement, createRoot } = wp.element;
 const { __ } = wp.i18n;
@@ -45,6 +45,19 @@ const restClient = createRestClient({
 	nonce: () => adminConfig.get('restNonce', ''),
 	genericMessage: __(
 		'The request failed. Please try again.',
+		'dantian-course-cadence'
+	),
+	sessionExpiredMessage: __(
+		'Your session has expired. Reload the page and try again.',
+		'dantian-course-cadence'
+	),
+	networkMessage: __(
+		'Could not reach the server. Check your connection and try again.',
+		'dantian-course-cadence'
+	),
+	timeoutMs: DIALOG_TIMEOUT_MS,
+	timeoutMessage: __(
+		'The server has not answered. Your change may have been saved: reload the page to check before you try again.',
 		'dantian-course-cadence'
 	),
 });
@@ -100,16 +113,19 @@ const GuidanceApp = () =>
 	createElement(
 		'div',
 		{ className: 'dcc-admin-app' },
-		createElement(GuidanceHeader, {
-			heading: adminConfig.getPath('strings.heading', ''),
-			description: adminConfig.getPath('strings.description', ''),
-		}),
 		createElement(
-			ErrorBoundary,
-			{ area: __('Pending edit suggestions', 'dantian-course-cadence') },
-			createElement(PendingEdits, {
-				fetchJSON,
-			})
+			GuidanceHeader,
+			{
+				heading: adminConfig.getPath('strings.heading', ''),
+				description: adminConfig.getPath('strings.description', ''),
+			},
+			createElement(
+				ErrorBoundary,
+				{ area: __('Pending edit suggestions', 'dantian-course-cadence') },
+				createElement(PendingEdits, {
+					fetchJSON,
+				})
+			)
 		),
 		createElement(
 			ErrorBoundary,

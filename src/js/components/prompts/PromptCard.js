@@ -12,7 +12,12 @@
 const { createElement, useState } = wp.element;
 const { __, sprintf } = wp.i18n;
 import { renderListSubject } from '../../utils/format.js';
-import { audienceLabel as audienceLabelFor } from '../../utils/audience.js';
+import {
+	audienceLabel as audienceLabelFor,
+	isNotice,
+	promptTypeLabel,
+} from '../../utils/audience.js';
+import { sessionLinkLabel, sessionLinkWarning } from './SessionPicker.js';
 
 const isSafeUrl = (url) => {
 	try {
@@ -89,6 +94,10 @@ export const PromptCard = ({
 		.filter((attachment) => isSafeUrl(attachment.url));
 
 	const audienceLabel = audienceLabelFor(prompt.audience);
+	const typeLabel = promptTypeLabel(prompt);
+	const noticePrompt = isNotice(prompt);
+	const sessionLabel = sessionLinkLabel(prompt.session_link);
+	const sessionWarning = sessionLinkWarning(prompt.session_link);
 
 	const expandId = `dcc-prompt-expand-${prompt.id}`;
 
@@ -155,6 +164,38 @@ export const PromptCard = ({
 					},
 					audienceLabel
 				),
+				// DB v2: a Trainer prompt also names its type; a Notice is highlighted.
+				typeLabel &&
+					createElement(
+						'span',
+						{
+							className: `dcc-badge dcc-badge--audience dcc-badge--${noticePrompt ? 'notice' : 'session-plan'}`,
+						},
+						typeLabel
+					),
+				// 1.1.0: the Training Hub session a prompt is linked to; a moved or cancelled
+				// session reads as a warning until the admin decides.
+				sessionLabel &&
+					createElement(
+						'span',
+						{
+							className: `dcc-badge dcc-badge--session${sessionWarning ? ' dcc-badge--session-warning' : ''}`,
+						},
+						createElement(
+							'span',
+							{ className: 'screen-reader-text' },
+							__('Linked session:', 'dantian-course-cadence'),
+							' '
+						),
+						sessionWarning
+							? sprintf(
+									/* translators: 1: session type and date, 2: warning such as "Session moved" */
+									__('%1$s — %2$s', 'dantian-course-cadence'),
+									sessionLabel,
+									sessionWarning
+								)
+							: sessionLabel
+					),
 				createElement(
 					'span',
 					{ className: 'dcc-prompt-subject-preview' },

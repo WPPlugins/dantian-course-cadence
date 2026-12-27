@@ -870,6 +870,59 @@ final class TutorLmsProvider implements LmsProviderInterface {
 	}
 
 	/**
+	 * A lesson's length in minutes as Tutor stores it, null when it stores none (1.1.0, D-29).
+	 *
+	 * Tutor keeps a lesson's length only with its video, in the `_video` post meta, the way
+	 * `Utils::get_video_info()` reads it: a self-hosted (html5) video's length is the attachment's
+	 * own metadata; any other source carries the runtime typed in the lesson editor. A partial
+	 * minute rounds up, so a 30-second clip reads as 1 minute, not none.
+	 *
+	 * Not on LmsProviderInterface (settled #9): LessonDurationService feature-detects it.
+	 *
+	 * @param int $lesson_id Lesson post ID.
+	 */
+	public function get_lesson_minutes( int $lesson_id ): ?int {
+		if ( $lesson_id < 1 ) {
+			return null;
+		}
+		$video  = maybe_unserialize( get_post_meta( $lesson_id, '_video', true ) );
+		$source = is_array( $video ) ? (string) ( $video['source'] ?? '' ) : '';
+		if ( '' === $source || '-1' === $source ) {
+			return null;
+		}
+
+		$seconds = 0;
+		if ( 'html5' === $source ) {
+			$meta = wp_get_attachment_metadata( absint( $video['source_video_id'] ?? 0 ) );
+			// Tutor's own gate: only a video type it plays counts.
+			// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Tutor's own filter, applied with its own default to mirror Utils::get_video_info().
+			$types = apply_filters(
+				'tutor_video_types',
+				[
+					'mp4'  => 'video/mp4',
+					'webm' => 'video/webm',
+					'ogg'  => 'video/ogg',
+				]
+			);
+			// phpcs:enable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+			if ( is_array( $meta ) && is_array( $types ) && in_array( $meta['mime_type'] ?? '', $types, true ) ) {
+				$seconds = isset( $meta['length'] ) && is_numeric( $meta['length'] ) ? (int) $meta['length'] : 0;
+				if ( 0 === $seconds && isset( $meta['length_formatted'] ) ) {
+					// The formatted length, as minutes and seconds or hours, minutes and seconds.
+					foreach ( explode( ':', (string) $meta['length_formatted'] ) as $part ) {
+						$seconds = $seconds * 60 + absint( $part );
+					}
+				}
+			}
+		} else {
+			$runtime = is_array( $video['runtime'] ?? null ) ? $video['runtime'] : [];
+			$seconds = absint( $runtime['hours'] ?? 0 ) * 3600 + absint( $runtime['minutes'] ?? 0 ) * 60 + absint( $runtime['seconds'] ?? 0 );
+		}
+
+		return $seconds > 0 ? (int) ceil( $seconds / 60 ) : null;
+	}
+
+	/**
 	 * The per-topic lesson read: one Tutor content query per topic, so every filter on
 	 * `tutor_course_topic_contents_args` (Tutor Pro's content bank) still applies.
 	 *

@@ -64,7 +64,7 @@ final class TestEmailAjaxService {
 		$test_date = isset( $_POST['test_date'] ) ? sanitize_text_field( wp_unslash( $_POST['test_date'] ) ) : '';
 
 		if ( ! $user_id || ! $test_date ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid parameters', 'dantian-course-cadence' ) ] );
+			wp_send_json_error( [ 'message' => __( 'Choose a recipient and a test date, then try again.', 'dantian-course-cadence' ) ] );
 		}
 
 		// Validate at the boundary: downstream DateTime parsing throws on a malformed string.

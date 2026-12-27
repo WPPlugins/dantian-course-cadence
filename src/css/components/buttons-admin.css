@@ -16,3 +16,82 @@
 #dcc-admin-root .dcc-button {
 	color: var(--dcc-btn-fg-current, var(--dcc-btn-fg));
 }
+
+/* M13: in wp-admin the plugin's buttons take the size, corners and accent colour of WordPress's own
+   (wp-includes/css/buttons.css), dialogs included. Core's `.button` is left alone. The member pages
+   keep the sizes in buttons.css. WordPress 7.0 made its buttons taller and squarer; core names its
+   version on <body>, so the three older branches the plugin supports get the older sizes. */
+.wp-admin {
+	--dcc-primary: var(--wp-admin-theme-color, #2271b1);
+	--dcc-primary-hover: var(--wp-admin-theme-color-darker-10, #135e96);
+	--dcc-core-button-size: 40px;
+	--dcc-core-button-size-small: 32px;
+	--dcc-core-button-radius: 2px;
+}
+
+.wp-admin:is(.branch-6-7, .branch-6-8, .branch-6-9) {
+	--dcc-core-button-size: 30px;
+	--dcc-core-button-size-small: 26px;
+	--dcc-core-button-radius: 3px;
+}
+
+.wp-admin .dcc-button {
+	font-size: var(--dcc-text-sm);
+}
+
+.wp-admin .dcc-button:not(.dcc-button--link, .dcc-button--icon) {
+	box-sizing: border-box;
+	min-block-size: var(--dcc-core-button-size);
+	padding: 0 var(--dcc-spacing-md);
+	border: 1px solid var(--dcc-btn-border, transparent);
+	border-radius: var(--dcc-core-button-radius);
+}
+
+.wp-admin .dcc-button--sm:not(.dcc-button--link, .dcc-button--icon) {
+	min-block-size: var(--dcc-core-button-size-small);
+	padding: 0 var(--dcc-spacing-sm);
+}
+
+/* Both quiet variants are WordPress's secondary button, on white so the label keeps its contrast on a
+   tinted card in every colour scheme. :where() keeps them at one class, so the disabled rule in
+   buttons.css still wins. */
+:where(.wp-admin) .dcc-button--ghost,
+:where(.wp-admin) .dcc-button--secondary {
+	--dcc-btn-bg: var(--dcc-bg-primary);
+	--dcc-btn-fg: var(--dcc-primary);
+	--dcc-btn-bg-hover: color-mix(in srgb, var(--dcc-primary) 4%, var(--dcc-bg-primary));
+	--dcc-btn-fg-hover: var(--wp-admin-theme-color-darker-20, #0a4b78);
+	--dcc-btn-bg-active: color-mix(in srgb, var(--dcc-primary) 8%, var(--dcc-bg-primary));
+	--dcc-btn-border: var(--dcc-primary);
+}
+
+/* Dialog footers mix the two families (UX-16), so ours is see-through there like core's, and the footer
+   is white, which keeps either label at 4.5:1 or better in every colour scheme. */
+.wp-admin .dcc-modal-footer {
+	background: var(--dcc-bg-primary);
+}
+
+.wp-admin .dcc-modal-footer .dcc-button:is(.dcc-button--ghost, .dcc-button--secondary) {
+	--dcc-btn-bg: transparent;
+}
+
+/* Every WordPress version draws 40px, 14px buttons on a phone, compact ones included. */
+@media screen and (max-width: 782px) {
+
+	.wp-admin,
+	.wp-admin:is(.branch-6-7, .branch-6-8, .branch-6-9) {
+		--dcc-core-button-size: 40px;
+		--dcc-core-button-size-small: 40px;
+	}
+
+	.wp-admin .dcc-button {
+		font-size: 0.875rem;
+	}
+}
+
+/* The optional reason in a confirm dialog (M10). */
+.dcc-confirm-dialog label {
+	display: block;
+	margin-block: var(--dcc-spacing-sm) var(--dcc-spacing-2xs);
+	font-weight: var(--dcc-font-weight-medium);
+}

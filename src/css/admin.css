@@ -24,6 +24,7 @@
 @import url(components/empty-states.css);
 @import url(components/pending-catchup.css);
 @import url(components/member-picker.css);
+@import url(components/placeholder-hint.css);
 
 /* PERF-2026-01: error-boundary, lesson-picker and break-periods are rendered
    only by the main React workspace. They are imported by admin-app.css (enqueued
@@ -60,6 +61,9 @@
 	padding: var(--dcc-spacing-sm) 0 var(--dcc-spacing-lg);
 	margin: 0 auto;
 	display: grid;
+	/* minmax(0, 1fr), not the implicit auto track: otherwise the widest unbreakable content of
+	   a panel sets the track and the whole app runs past the screen at 320px. */
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--dcc-spacing-lg);
 }
 
@@ -73,6 +77,10 @@
 	font-weight: 400;
 	line-height: 1.3;
 	color: var(--dcc-text-primary);
+}
+
+.dcc-admin-header__pending {
+	margin: var(--dcc-spacing-xs) 0 0;
 }
 
 /* ==========================================================================
@@ -110,6 +118,18 @@
 	}
 }
 
+/* In a dialog the form is the dialog's own content, not a card inside it (UX-16). */
+.dcc-dialog .dcc-form {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+/* A button in a form row is as wide as its label. */
+.dcc-form-row__action {
+	align-self: flex-start;
+}
+
 .dcc-form input,
 .dcc-form select,
 .dcc-form textarea {
@@ -117,7 +137,9 @@
 	border: 1px solid var(--dcc-border);
 	padding: 0.55rem;
 	font-size: 1rem;
-	background: var(--dcc-bg-primary);
+
+	/* Not the shorthand: core draws a select's arrow as a background image (C1). */
+	background-color: var(--dcc-bg-primary);
 	width: 100%;
 	max-width: 100%;
 	min-width: 0;
@@ -136,7 +158,7 @@
 /* Note: .dcc-timeline-actions and .dcc-prompt-actions are owned by components/cards.css */
 
 .dcc-timeline-meta {
-	margin: 0 0 4px;
+	margin: 0 0 var(--dcc-spacing-2xs);
 }
 
 /* R26: saved break periods on a timeline card. */
@@ -167,7 +189,6 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--dcc-spacing-sm);
-	margin: var(--dcc-spacing-lg) 0 var(--dcc-spacing-xl);
 }
 
 .dcc-prompt-list-container {
@@ -183,6 +204,28 @@
 	min-width: 0;
 }
 
+/* Year and Class side by side, so the first prompt is in reach (UX-25). */
+@media (min-width: 783px) {
+
+	.dcc-course-selector {
+		flex-direction: row;
+		align-items: flex-start;
+		gap: var(--dcc-spacing-md);
+	}
+
+	.dcc-course-selector__item {
+		flex: 1;
+	}
+}
+
+.dcc-course-selector :is(.dcc-year-filter, .dcc-course-selector__item) {
+	display: flex;
+	flex-flow: column nowrap;
+	align-items: stretch;
+	gap: var(--dcc-spacing-2xs);
+	min-width: 0;
+}
+
 .dcc-course-selector label {
 	font-weight: var(--dcc-font-weight-semibold);
 }
@@ -190,8 +233,11 @@
 .dcc-course-selector select {
 	border-radius: var(--dcc-radius-md);
 	border: 1px solid var(--dcc-border);
-	padding: 0.5rem 0.75rem;
+	padding-block: var(--dcc-spacing-xs);
+	padding-inline-start: var(--dcc-spacing-sm);
+	min-block-size: var(--dcc-target-min);
 	font-size: 1rem;
+	line-height: normal;
 	width: 100%;
 	max-width: 100%;
 }
@@ -245,7 +291,7 @@
 }
 
 .dcc-activity-item {
-	padding: 8px 0;
+	padding: var(--dcc-spacing-xs) 0;
 	border-bottom: 1px solid var(--dcc-border-light);
 	/* RF-12: a class label is free text (up to 150 chars) and may hold no spaces; `anywhere` lets it break and
 	   also lowers the min-content width, which a flex item (.dcc-two-col__aside) needs to shrink. */
@@ -305,9 +351,9 @@
 
 .dcc-settings-tab {
 	display: inline-block;
-	padding: 10px 16px;
+	padding: 10px var(--dcc-spacing-md);
 	font-size: var(--dcc-text-sm); /* CSS-M-3: rem-based (was 13px) */
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 	color: var(--dcc-text-secondary);
 	text-decoration: none;
 	border: 1px solid transparent;
@@ -414,6 +460,19 @@
 	container-type: inline-size;
 }
 
+/* Core floats the view links of a list screen: the panel starts below them, not beside them (S-03). */
+.subsubsub ~ .dcc-settings-panel {
+	clear: both;
+}
+
+/* The class name column carries the row actions, so it gets the room (S-09). */
+@media (min-width: 783px) {
+
+	.wp-list-table.classes .column-label {
+		width: 40%;
+	}
+}
+
 /* Consistent gap between consecutive panels on the same page */
 .dcc-settings-panel + .dcc-settings-panel {
 	margin-block-start: var(--dcc-spacing-lg);
@@ -435,12 +494,18 @@
 	margin-top: var(--dcc-spacing-lg);
 }
 
+/* A class or member name can be one long word: it wraps instead of widening the screen (DS-06). */
+.dcc-settings-page :is(h1, .wp-list-table td, .wp-list-table th, .dcc-member-table td, .dcc-member-table th),
+.dcc-admin-breadcrumb {
+	overflow-wrap: anywhere;
+}
+
 /* Breadcrumb context strip above every plugin admin page h1. */
 .dcc-admin-breadcrumb {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin: 8px 0 4px;
+	margin: var(--dcc-spacing-xs) 0 var(--dcc-spacing-2xs);
 	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 }
@@ -469,31 +534,6 @@
 .dcc-pending-catchups:focus-visible {
 	outline: 2px solid currentcolor;
 	outline-offset: 2px;
-}
-
-/* Normalize WP native .button / .button-primary within plugin pages so they
-   visually match the dcc-button design token set (flat, rounded, no text-shadow).
-   Covers submit_button() outputs, WP_List_Table tablenav submit buttons, and any
-   WP-native button that cannot be replaced with dcc-button in a shared template.
-   Specificity (0,2,0) matches .wp-core-ui .button-primary; our stylesheet loads
-   after WP admin so cascade order wins without !important.
-   box-shadow is reset only while NOT focused: core paints the keyboard focus
-   ring with box-shadow (WCAG 2.4.7), so a focus-state reset would erase it. */
-.dcc-settings-page .button,
-.dcc-settings-page input[type="submit"].button {
-	border-radius: var(--dcc-radius-lg);
-	font-weight: 500;
-	text-shadow: none;
-}
-
-.dcc-settings-page .button:not(:focus),
-.dcc-settings-page input[type="submit"].button:not(:focus) {
-	box-shadow: none;
-}
-
-.dcc-settings-page .button:hover,
-.dcc-settings-page input[type="submit"].button:hover {
-	text-shadow: none;
 }
 
 /* Icon + label buttons (Email Delivery actions). Centre the dashicon with the
@@ -617,6 +657,44 @@
 	color: var(--dcc-text-primary);
 }
 
+/* Prompt type radio group (Session plan / Notice): a fieldset with a visible legend (D-36). */
+.dcc-prompt-type-field {
+	margin-inline: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.dcc-prompt-type-field__legend {
+	padding: 0;
+	margin-bottom: var(--dcc-spacing-xs);
+	font-weight: var(--dcc-font-weight-semibold);
+	color: var(--dcc-text-primary);
+}
+
+.dcc-prompt-type-field__option {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--dcc-spacing-xs);
+}
+
+/* `.dcc-form input` sizes text fields (width 100%, padding, square radius); undo that for
+   the radio so it keeps the native WordPress radio size and the label sits beside it. */
+.dcc-prompt-type-field__option input[type="radio"] {
+	flex-shrink: 0;
+	width: 1rem;
+	min-width: 1rem;
+	height: 1rem;
+	padding: 0;
+	margin: 3px 0 0;
+	border: 1px solid var(--dcc-border-control);
+	border-radius: 50%;
+}
+
+.dcc-prompt-type-field__text .dcc-form-help-text {
+	margin: 2px 0 0;
+}
+
 /* Read-only value in a form row (the week of a prompt being edited): plain text, no field chrome */
 .dcc-form-row .dcc-edit-week-value {
 	margin: 0;
@@ -631,6 +709,25 @@
 	font-size: 0.875rem;
 	width: 100%;
 	max-width: 100%;
+}
+
+/* A long option stops before the arrow core draws at the end (UX-07). */
+.dcc-form select,
+.dcc-form-row select,
+.dcc-course-selector select {
+	padding-inline-end: var(--dcc-spacing-xl);
+}
+
+/* Both test-email forms: one field height, whatever core gives a select or a date (UX-24). */
+.dcc-test-email-section .dcc-form-row :is(select, input[type="date"]) {
+	min-block-size: var(--dcc-target-min);
+	padding-block: 0;
+	line-height: normal;
+}
+
+.dcc-test-email-divider {
+	inline-size: 100%;
+	margin-block: var(--dcc-spacing-md);
 }
 
 .dcc-test-message {
@@ -649,8 +746,25 @@
 	color: var(--dcc-text-secondary-on-tinted);
 	background: var(--dcc-bg-secondary);
 	border-inline-start: 3px solid var(--dcc-primary);
-	padding: 4px 8px;
-	margin-bottom: 10px;
+	padding: var(--dcc-spacing-2xs) var(--dcc-spacing-xs);
+	margin-bottom: var(--dcc-spacing-xs);
+}
+
+/* The comparison gets half the table; class and trainer names get room to wrap between words (M11). */
+.wp-list-table.pending-suggestions .column-changes {
+	inline-size: 50%;
+}
+
+.wp-list-table.pending-suggestions :is(.column-course, .column-trainer) {
+	inline-size: 10%;
+}
+
+.wp-list-table.pending-suggestions th {
+	white-space: nowrap;
+}
+
+.wp-list-table.pending-suggestions .column-date {
+	overflow-wrap: break-word;
 }
 
 .dcc-diff-section,
@@ -665,7 +779,8 @@
 }
 
 .dcc-diff-section strong,
-.dcc-diff-reason strong {
+.dcc-diff-reason strong,
+.dcc-diff-inline > strong {
 	display: block;
 	font-size: var(--dcc-text-xs);
 	text-transform: uppercase;
@@ -704,14 +819,14 @@
 }
 
 .dcc-diff-details {
-	margin-top: 6px;
+	margin-top: var(--dcc-spacing-2xs);
 }
 
 .dcc-diff-details summary {
 	cursor: pointer;
 	font-size: var(--dcc-text-xs);
 	color: var(--dcc-primary);
-	font-weight: 500;
+	font-weight: var(--dcc-font-weight-medium);
 }
 
 .dcc-diff-details summary:hover {
@@ -728,32 +843,10 @@
 	overflow-y: auto;
 }
 
-/* R25: placeholder hint under the prompt dialogs' Body field. */
-.dcc-placeholder-hint__list {
-	margin-block-start: var(--dcc-spacing-2xs);
-}
-
-.dcc-placeholder-hint__list summary {
-	cursor: pointer;
-	font-size: var(--dcc-text-xs);
-	color: var(--dcc-primary);
-	font-weight: 500;
-}
-
-.dcc-placeholder-hint__list dl {
-	display: grid;
-	grid-template-columns: max-content 1fr;
-	gap: var(--dcc-spacing-2xs) var(--dcc-spacing-sm);
-	margin: var(--dcc-spacing-2xs) 0 0;
-	font-size: var(--dcc-text-xs);
-}
-
-.dcc-placeholder-hint__list dt {
-	font-family: monospace;
-}
-
-.dcc-placeholder-hint__list dd {
-	margin: 0;
+/* A scroll box prints only the part that shows, so the print view lets the change run its full length. */
+.dcc-print-view .dcc-diff-details .dcc-diff-inline {
+	max-height: none;
+	overflow: visible;
 }
 
 /* Note: .dcc-notice styles moved to components/notices.css */
@@ -783,7 +876,7 @@
 
 .dcc-timeline-info h4 {
 	margin: 0 0 var(--dcc-spacing-sm) 0;
-	color: var(--dcc-primary);
+	color: var(--dcc-primary-hover);
 }
 
 .dcc-timeline-info p {
@@ -808,7 +901,7 @@
 
 .dcc-copy-preview h3 {
 	margin: 0 0 var(--dcc-spacing-md) 0;
-	color: var(--dcc-primary);
+	color: var(--dcc-primary-hover);
 }
 
 .dcc-preview-stats {
@@ -868,24 +961,27 @@
 	}
 }
 
+/* The panel around them already insets its content: these are sections, not cards in a card. */
 @media (min-width: 1024px) {
 
 	.dcc-timeline-section,
 	.dcc-prompt-section {
-		padding: var(--dcc-spacing-lg);
+		padding: 0 0 var(--dcc-spacing-md);
 	}
 }
 
-.dcc-timeline-section {
-	background: var(--dcc-bg-secondary);
-}
-
-.dcc-prompt-section {
-	background: var(--dcc-bg-primary);
-}
 
 .dcc-section-header {
-	margin-bottom: var(--dcc-spacing-lg);
+	margin-bottom: var(--dcc-spacing-md);
+}
+
+/* A heading with its section's buttons at the end of the row. */
+.dcc-section-header--actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--dcc-spacing-sm);
 }
 
 .dcc-section-header h2 {
@@ -893,6 +989,10 @@
 	font-size: 1.375rem;
 	font-weight: var(--dcc-font-weight-semibold);
 	color: var(--dcc-text-primary);
+}
+
+.dcc-section-header--actions h2 {
+	margin: 0;
 }
 
 .dcc-section-description {
@@ -904,11 +1004,11 @@
 }
 
 .dcc-timeline-controls {
-	margin: var(--dcc-spacing-lg) 0;
+	margin-block-start: var(--dcc-spacing-sm);
 }
 
 .dcc-timeline-list-container {
-	margin-top: var(--dcc-spacing-lg);
+	margin-top: var(--dcc-spacing-md);
 	display: grid;
 	gap: var(--dcc-spacing-sm);
 }
@@ -964,7 +1064,8 @@
 	font-size: var(--dcc-text-base);
 }
 
-.dcc-prompt-week-group__date {
+.dcc-prompt-week-group__date,
+.dcc-prompt-week-group__send {
 	font-size: var(--dcc-text-xs);
 	color: var(--dcc-text-secondary);
 }
@@ -1012,7 +1113,7 @@
  */
 .dcc-setup-list {
 	text-align: start;
-	margin-block: 12px 16px; /* off the 8/12/16 token grid at the top — the list's own rhythm */
+	margin-block: var(--dcc-spacing-sm) var(--dcc-spacing-md); /* off the 8/12/16 token grid at the top — the list's own rhythm */
 	margin-inline-start: 20px;
 	line-height: 1.8;
 }
@@ -1039,17 +1140,13 @@
 .dcc-weekly-filter {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: flex-start;
+	align-items: center;
 	gap: 10px; /* off the 8/12 token grid — intentional compact gap */
 	margin: var(--dcc-spacing-md) 0;
 	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
 	background: var(--dcc-bg-primary);
 	border: 1px solid var(--dcc-border);
 	border-radius: var(--dcc-radius-md);
-}
-
-.dcc-weekly-filter label {
-	padding-top: 6px;
 }
 
 .dcc-weekly-filter .description {
@@ -1060,7 +1157,6 @@
 .dcc-course-count {
 	color: var(--dcc-text-secondary);
 	font-size: var(--dcc-text-xs);
-	padding-top: 6px;
 }
 
 .dcc-multiselect {
@@ -1071,13 +1167,88 @@
 .dcc-weekly-table .dcc-day-group-header th {
 	text-align: start;
 	background: var(--dcc-bg-secondary);
-	padding: 8px 10px;
+	padding: var(--dcc-spacing-xs) 10px;
 	font-size: var(--dcc-text-sm);
 	border-bottom: 2px solid var(--dcc-border);
 }
 
 .dcc-weekly-table td:last-child {
 	white-space: nowrap;
+}
+
+/* Below WordPress's own table breakpoint the row stacks, each value under its heading, so the
+   Actions column is never out of sight (UX-23). Screen only: a printed page is as narrow. */
+@media screen and (max-width: 782px) {
+
+	.dcc-weekly-table :is(tbody, tr, td, .dcc-day-group-header th) {
+		display: block;
+	}
+
+	.dcc-weekly-table thead {
+		display: none;
+	}
+
+	.dcc-weekly-table td {
+		overflow-wrap: anywhere;
+	}
+
+	.dcc-weekly-table td:last-child {
+		white-space: normal;
+	}
+
+	.dcc-weekly-table .dcc-badge {
+		max-inline-size: 100%;
+		white-space: normal;
+	}
+
+	.dcc-weekly-table td::before {
+		content: attr(data-colname);
+		display: block;
+		color: var(--dcc-text-secondary);
+		font-size: var(--dcc-text-xs);
+	}
+}
+
+/* What a list-table row is about, for a phone, where WordPress shows the first column only
+   (UX-08). An opened row lists the same facts, so the line goes. */
+.dcc-row-summary {
+	display: none;
+}
+
+@media screen and (max-width: 782px) {
+
+	tr:not(.is-expanded) .dcc-row-summary {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+}
+
+/* The Students and Trainers tables share their column edges (UX-12). */
+.dcc-member-table {
+	table-layout: fixed;
+}
+
+.dcc-member-table th:first-child {
+	inline-size: 35%;
+}
+
+.dcc-member-table th:last-child {
+	inline-size: 20%;
+}
+
+.dcc-member-table td {
+	overflow-wrap: anywhere;
+}
+
+/* Rolling classes, listed under the week's table. */
+.dcc-weekly-rolling {
+	margin-block-start: var(--dcc-spacing-lg);
+}
+
+/* A long class name wraps instead of widening the page. Named on the cells and links because core
+   sets its own word-wrap on every element of a .widefat table. */
+.dcc-weekly-rolling :is(th, td, a) {
+	overflow-wrap: anywhere;
 }
 
 /* Compact weekly badges now use the `.dcc-badge--compact` modifier from
@@ -1126,7 +1297,7 @@
 }
 
 .dcc-weekly-prompt-modal .dcc-modal-body {
-	padding: 16px 20px;
+	padding: var(--dcc-spacing-md) 20px;
 }
 
 .dcc-weekly-prompt-modal-content {
@@ -1143,13 +1314,13 @@
 .dcc-weekly-modal-summary {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-	gap: 8px 14px;
+	gap: var(--dcc-spacing-xs) 14px;
 	margin: 0;
 }
 
 .dcc-weekly-modal-summary-item {
 	margin: 0;
-	padding: 0 0 8px;
+	padding: 0 0 var(--dcc-spacing-xs);
 	border-bottom: 1px solid var(--dcc-border-light);
 	display: flex;
 	flex-direction: column;
@@ -1180,7 +1351,7 @@
 }
 
 .dcc-weekly-modal-heading {
-	margin: 0 0 8px;
+	margin: 0 0 var(--dcc-spacing-xs);
 }
 
 /* --dcc-weekly-modal-min-height: room for the loading/empty message so the dialog does not
@@ -1194,7 +1365,7 @@
 	width: 100%;
 	max-width: none;
 	overflow: auto;
-	padding: 14px 16px;
+	padding: 14px var(--dcc-spacing-md);
 	background: var(--dcc-bg-primary);
 	border: 1px solid var(--dcc-border-light);
 	border-radius: 4px;
@@ -1272,7 +1443,9 @@
 
 /* core's .wp-core-ui .button display beats the UA [hidden] rule; the Print button stays
    hidden until print-view.js reveals it (no JS: the hint is the instruction). */
-.dcc-print-view__toolbar .button[hidden] {
+.dcc-pending-course__summary .button[hidden],
+.dcc-print-view__toolbar .button[hidden],
+.dcc-insert-example.button[hidden] {
 	display: none;
 }
 
@@ -1378,11 +1551,11 @@
 /* Settings "Quick start" notice. */
 .dcc-quickstart-notice {
 	border-inline-start-color: #0073aa;
-	padding: 12px 16px;
+	padding: var(--dcc-spacing-sm) var(--dcc-spacing-md);
 }
 
 .dcc-quickstart-list {
-	margin-block: 8px 4px;
+	margin-block: var(--dcc-spacing-xs) var(--dcc-spacing-2xs);
 	margin-inline: 20px 0;
 }
 

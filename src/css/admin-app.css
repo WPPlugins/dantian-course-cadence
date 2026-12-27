@@ -25,7 +25,7 @@
 	========================================================================== */
 
 .dcc-hint {
-	font-size: 0.8125rem;
+	font-size: var(--dcc-text-sm);
 	color: var(--dcc-text-secondary);
 	margin-block: 0 var(--dcc-spacing-xs);
 }
@@ -40,7 +40,7 @@
 .dcc-form-help-text,
 .dcc-form-error,
 .dcc-form-success {
-	font-size: 0.8125rem;
+	font-size: var(--dcc-text-sm);
 	margin-block: 0.25rem 0;
 }
 
@@ -70,7 +70,7 @@
 
 /* A visible group caption that is not tied to a single control */
 .dcc-form-label {
-	font-weight: 600;
+	font-weight: var(--dcc-font-weight-semibold);
 	margin: 0;
 }
 
@@ -86,6 +86,54 @@
 }
 
 .dcc-move-panel > p {
-	font-size: 0.8125rem;
+	font-size: var(--dcc-text-sm);
 	margin-block: 0 1em;
+}
+
+/* 1.1.0 session link (edit dialog): a bordered group like the move panel. */
+.dcc-session-link {
+	padding: var(--dcc-spacing-sm);
+	border: 1px solid var(--dcc-border);
+	border-radius: var(--dcc-radius-md);
+}
+
+.dcc-session-link > legend {
+	padding-inline: var(--dcc-spacing-xs);
+	font-weight: var(--dcc-font-weight-semibold);
+}
+
+.dcc-session-link__current {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dcc-spacing-xs);
+	align-items: center;
+	margin-block: 0 var(--dcc-spacing-xs);
+}
+
+.dcc-session-select select {
+	max-inline-size: 100%;
+}
+
+.dcc-session-link__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dcc-spacing-xs);
+	margin-block-start: var(--dcc-spacing-xs);
+}
+
+/* 1.1.0 (D-31): "Send it again in week N" under a move or a link to a later week. */
+.dcc-resend-choice {
+	margin-block: var(--dcc-spacing-xs);
+}
+
+.dcc-resend-choice label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--dcc-spacing-xs);
+	min-block-size: var(--dcc-target-floor);
+	font-weight: var(--dcc-font-weight-semibold);
+}
+
+.dcc-resend-choice .dcc-form-help-text {
+	margin-block: 2px 0;
 }

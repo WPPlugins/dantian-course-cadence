@@ -14,6 +14,7 @@ require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/AdminPageHelpers.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/DispatchAlertService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/traits/SettingsFieldRenderTrait.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/traits/SettingsSanitizationTrait.php';
 
@@ -166,6 +167,21 @@ final class SettingsService {
 				'default'           => 'consolidated',
 			]
 		);
+
+		// Session-linked trainer guidance (D-03, D-17): registered only while Training Hub publishes
+		// the session allocation. Registering it without its field would let every Emails-tab save
+		// post no value for it and reset a chosen mode to the default (the R2-1 rule above).
+		if ( SessionAllocation::is_available() ) {
+			register_setting(
+				'dhcc_settings_email',
+				SessionAllocation::OPTION_MODE,
+				[
+					'type'              => 'string',
+					'sanitize_callback' => [ SessionAllocation::class, 'sanitize_mode' ],
+					'default'           => SessionAllocation::DEFAULT_MODE,
+				]
+			);
+		}
 
 		register_setting(
 			'dhcc_settings_schedule',
@@ -407,6 +423,15 @@ final class SettingsService {
 			'dhcc_settings_email',
 			'dhcc_email_delivery_section'
 		);
+		if ( SessionAllocation::is_available() ) {
+			add_settings_field(
+				SessionAllocation::OPTION_MODE,
+				__( 'Trainer Guidance and Sessions', 'dantian-course-cadence' ),
+				[ $this, 'render_trainer_session_mode_field' ],
+				'dhcc_settings_email',
+				'dhcc_email_delivery_section'
+			);
+		}
 
 		// Group 1 — Content & template.
 		add_settings_section(
@@ -573,7 +598,7 @@ final class SettingsService {
 		if ( ! SetupProgress::is_complete() ) {
 			echo '<strong>' . esc_html__( 'Start here.', 'dantian-course-cadence' ) . '</strong> ';
 		}
-		echo esc_html__( 'Set when guidance emails are sent each week. These settings take effect immediately on save — the cron is rescheduled automatically.', 'dantian-course-cadence' ) . '</p>';
+		echo esc_html__( 'Set when guidance emails are sent each week. The new day and time apply as soon as you save.', 'dantian-course-cadence' ) . '</p>';
 		// Posts with the Schedule form (this section renders inside it) so the save is
 		// recorded explicitly — see the dhcc_schedule_saved registration.
 		echo '<input type="hidden" name="dhcc_schedule_saved" value="1" />';
@@ -600,10 +625,44 @@ final class SettingsService {
 	}
 
 	/**
+	 * Render the trainer guidance mode (D-03): a radio group, each choice described. Registered
+	 * only when Training Hub publishes the session allocation (D-17), so its wording appears
+	 * nowhere else.
+	 */
+	public function render_trainer_session_mode_field(): void {
+		$value        = SessionAllocation::mode();
+		$descriptions = [
+			SessionAllocation::MODE_ALL_WEEKS      => __( 'Every trainer receives every week’s trainer guidance. Training Hub sessions are not read.', 'dantian-course-cadence' ),
+			SessionAllocation::MODE_ALLOCATED      => __( 'A trainer receives a week’s session plan only when Training Hub allocates them to one of that week’s tutorials or clinics. A week with no allocated trainer goes to every trainer. Notices go to every trainer.', 'dantian-course-cadence' ),
+			SessionAllocation::MODE_TRAINER_CHOICE => sprintf(
+				/* translators: %s: the entity noun, e.g. "class" or "course" */
+				__( 'Each trainer chooses, for each %s they teach, between every week and only the weeks they run a tutorial or clinic. A trainer who has not chosen receives every week. Notices go to every trainer either way.', 'dantian-course-cadence' ),
+				CourseHelper::labels()['noun'] ?? ''
+			),
+		];
+		?>
+		<fieldset>
+			<legend class="screen-reader-text"><?php esc_html_e( 'Trainer guidance and sessions', 'dantian-course-cadence' ); ?></legend>
+			<?php foreach ( SessionAllocation::modes() as $mode => $label ) : ?>
+				<label>
+					<input type="radio" name="<?php echo esc_attr( SessionAllocation::OPTION_MODE ); ?>" value="<?php echo esc_attr( $mode ); ?>" aria-describedby="<?php echo esc_attr( $this->description_id( SessionAllocation::OPTION_MODE, $mode ) ); ?>" <?php checked( $value, $mode ); ?> />
+					<?php echo esc_html( $label ); ?>
+				</label>
+				<?php $this->render_description( SessionAllocation::OPTION_MODE, esc_html( $descriptions[ $mode ] ), $mode ); ?>
+			<?php endforeach; ?>
+		</fieldset>
+		<?php
+	}
+
+	/**
 	 * Render the email delivery section description (UXR-05).
 	 */
 	public function render_email_delivery_section(): void {
 		echo '<p>' . esc_html__( 'Control how weekly guidance emails are delivered to students who have more than one enrolment.', 'dantian-course-cadence' ) . '</p>';
+		// D-14: with session-linked trainer guidance, the dispatch day decides whether a plan arrives before its session.
+		if ( SessionAllocation::is_available() ) {
+			echo '<p>' . esc_html__( 'Trainer guidance is sent on the dispatch day. When it follows Training Hub sessions, set the dispatch day (Schedule tab) to the first day of the teaching week, so a session plan arrives before its session. The preview and the digest warn when one does not.', 'dantian-course-cadence' ) . '</p>';
+		}
 	}
 
 	/**

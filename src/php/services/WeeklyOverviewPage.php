@@ -17,6 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/PromptService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionLinkService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/DateHelper.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/AdminPageHelpers.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CronScheduler.php';
@@ -96,7 +97,7 @@ final class WeeklyOverviewPage {
 	 */
 	public function render_within_host( string $page_slug, string $tab = 'week', bool $read_only = false ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$this->host_page_slug = $page_slug;
@@ -202,7 +203,8 @@ final class WeeklyOverviewPage {
 		// selected week, compute the course-relative week number, and fetch prompts.
 		$overview_rows  = [];
 		$prompt_gaps    = [];
-		$reference_date = $week_start . ' 12:00:00';
+		$counting_date  = $this->counting_date( $week_start );
+		$reference_date = $counting_date . ' 12:00:00';
 
 		// PERF-2026-02: batch-load active timelines for all query courses in a single
 		// query (matching CrossCourseDashboard) instead of one query per course.
@@ -213,6 +215,7 @@ final class WeeklyOverviewPage {
 		// reads; one batched read then serves every course (mirrors the trainer multi-week view).
 		$course_weeks = [];
 		$prompt_pairs = [];
+		$rolling_rows = [];
 		foreach ( $query_courses as $course ) {
 			$timeline = $timelines_map[ (int) $course->ID ] ?? null;
 
@@ -222,6 +225,27 @@ final class WeeklyOverviewPage {
 
 			$course_week = $timeline_service->calculate_week_number( $timeline, $reference_date );
 			if ( $course_week < 1 ) {
+				continue;
+			}
+
+			// A1: the students of a rolling timeline share no week (each is in their own), so the class
+			// is listed apart. Its trainers are mailed the timeline's own week, as the dispatch does.
+			if ( TimelineService::is_rolling( $timeline ) ) {
+				$meta           = is_string( $timeline['meta'] ) ? json_decode( $timeline['meta'], true ) : ( $timeline['meta'] ?? [] );
+				$rolling_rows[] = [
+					'course_name' => (string) $course->post_title,
+					'course_id'   => (int) $course->ID,
+					'timeline_id' => (int) $timeline['id'],
+					'is_paused'   => ! empty( $meta['email_paused'] ),
+					'last_week'   => 0,
+					'week'        => $course_week,
+					'subjects'    => [],
+				];
+				$prompt_pairs[] = [
+					'timeline_id' => (int) $timeline['id'],
+					'week'        => $course_week,
+					'audience'    => 'trainer',
+				];
 				continue;
 			}
 
@@ -235,6 +259,23 @@ final class WeeklyOverviewPage {
 			}
 		}
 		$prompts_map = $prompt_service->get_prompts_for_timeline_weeks( $prompt_pairs );
+
+		if ( ! empty( $rolling_rows ) ) {
+			$last_weeks = $prompt_service->get_max_week_numbers_for_timelines( array_column( $rolling_rows, 'timeline_id' ) );
+			foreach ( $rolling_rows as $i => $row ) {
+				$rolling_rows[ $i ]['last_week'] = (int) ( $last_weeks[ $row['timeline_id'] ] ?? 0 );
+
+				$for_trainers = array_merge(
+					$prompts_map[ sprintf( '%d_%d_trainer', $row['timeline_id'], $row['week'] ) ] ?? [],
+					$prompts_map[ sprintf( '%d_%d_both', $row['timeline_id'], $row['week'] ) ] ?? []
+				);
+				usort( $for_trainers, static fn( $a, $b ) => [ (int) $a['day_offset'], (int) $a['id'] ] <=> [ (int) $b['day_offset'], (int) $b['id'] ] );
+				foreach ( $for_trainers as $prompt ) {
+					$rolling_rows[ $i ]['subjects'][] = PlaceholderHelper::render_for_listing( (string) $prompt['subject'], $row['course_id'], $row['week'] );
+				}
+			}
+			usort( $rolling_rows, static fn( $a, $b ) => strnatcasecmp( $a['course_name'], $b['course_name'] ) ?: ( $a['course_id'] <=> $b['course_id'] ) ); // phpcs:ignore Universal.Operators.DisallowShortTernary.Found -- the tie-break of a comparison.
+		}
 
 		foreach ( $query_courses as $course ) {
 			if ( ! isset( $course_weeks[ (int) $course->ID ] ) ) {
@@ -272,8 +313,8 @@ final class WeeklyOverviewPage {
 			$meta      = is_string( $timeline['meta'] ) ? json_decode( $timeline['meta'], true ) : ( $timeline['meta'] ?? [] );
 			$is_paused = ! empty( $meta['email_paused'] );
 			// PHP-96: dispatch skips a course whose break covers the dispatch date, which
-			// is this page's week_start — so the row must not read "Active".
-			$break = TimelineService::break_at( $timeline, $week_start );
+			// is this page's counting date — so the row must not read "Active".
+			$break = TimelineService::break_at( $timeline, $counting_date );
 
 			foreach ( $prompts as $prompt ) {
 				$overview_rows[] = [
@@ -284,6 +325,8 @@ final class WeeklyOverviewPage {
 					'week_number' => $course_week,
 					'day_offset'  => (int) $prompt['day_offset'],
 					'audience'    => $prompt['audience'],
+					'prompt_type' => PromptRepository::type_of( $prompt ),
+					'session'     => SessionLinkService::link_of( $prompt ),
 					// UXR3-002: the table (and its details dialog) shows the subject as a student sees it.
 					'subject'     => PlaceholderHelper::render_for_listing( (string) $prompt['subject'], (int) $course->ID, (int) $course_week ),
 					'body'        => isset( $prompt['body'] ) ? (string) $prompt['body'] : '',
@@ -330,7 +373,8 @@ final class WeeklyOverviewPage {
 			$overview_rows,
 			$prompt_gaps,
 			$hidden_count,
-			$read_only
+			$read_only,
+			$rolling_rows
 		);
 	}
 
@@ -362,24 +406,42 @@ final class WeeklyOverviewPage {
 	private function default_week_start( string $dispatch_day ): string {
 		// Default view = the NEXT dispatch (what is about to send), not the previous
 		// one. Anchoring to 'last' showed a past date while the real next dispatch was
-		// days away, which read as a stale view (R-10). If today IS the dispatch day,
-		// today's dispatch is the upcoming one.
-		$now         = new DateTime( current_time( 'Y-m-d' ) );
-		$day_of_week = strtolower( $now->format( 'l' ) );
+		// days away, which read as a stale view (R-10). On the dispatch day, today's dispatch is
+		// the upcoming one until its time; after that it is next week's (A2), unless a due run is
+		// still waiting for WP-Cron to start it, today's or one missed on an earlier day.
+		return $this->overdue_run_date( $dispatch_day ) ?? (string) wp_date( 'Y-m-d', CronScheduler::get_next_timestamp( $dispatch_day ) );
+	}
 
-		if ( $day_of_week === $dispatch_day ) {
-			return $now->format( 'Y-m-d' );
+	/**
+	 * The dispatch date of a run that is due and still waiting for WP-Cron, or null when there is none.
+	 *
+	 * @param string $dispatch_day Configured dispatch day (e.g. 'monday').
+	 * @return string|null Y-m-d date string.
+	 */
+	private function overdue_run_date( string $dispatch_day ): ?string {
+		$pending = wp_next_scheduled( CronScheduler::HOOK );
+		if ( false === $pending || $pending > time() ) {
+			return null;
 		}
+		return CronScheduler::previous_occurrence( current_datetime(), $dispatch_day, CronScheduler::get_dispatch_time() )->format( 'Y-m-d' );
+	}
 
-		$now->modify( 'next ' . $dispatch_day );
-		return $now->format( 'Y-m-d' );
+	/**
+	 * The date a viewed week's class weeks and breaks are read at: its dispatch date, or today for an
+	 * overdue run, because a late run sends the week of the day it starts (EmailService::dispatch_weekly_emails()).
+	 *
+	 * @param string $week_start Viewed week start (Y-m-d).
+	 * @return string Y-m-d date string.
+	 */
+	private function counting_date( string $week_start ): string {
+		return $this->overdue_run_date( CronScheduler::get_dispatch_day() ) === $week_start ? current_time( 'Y-m-d' ) : $week_start;
 	}
 
 	/**
 	 * Where a viewed dispatch week sits relative to today, for its status badge.
 	 *
 	 * The default view is the upcoming dispatch (R-10), so the week that holds today
-	 * starts at the PREVIOUS dispatch day and is the current teaching week, not a past one
+	 * starts at the PREVIOUS dispatch (earlier today, once today's has run: A2) and is the current teaching week, not a past one
 	 * (R2 / M1). This page reads no delivery log, so the state is by date only.
 	 *
 	 * @param string $week_start   Viewed week start (Y-m-d).
@@ -450,6 +512,7 @@ final class WeeklyOverviewPage {
 	 * @param array<int,array{course_name:string,course_id:int,timeline_id:int,week_number:int}> $prompt_gaps Courses whose active timeline covers this week but has no prompt authored for it yet (L8/2E).
 	 * @param int                                                                                $hidden_count      Timelined courses the selected year hides (R7).
 	 * @param bool                                                                               $read_only         True for the print view: no controls (R-05).
+	 * @param array                                                                              $rolling           Active rolling classes, which have no shared week (A1).
 	 */
 	private function render_html(
 		string $week_start,
@@ -463,7 +526,8 @@ final class WeeklyOverviewPage {
 		array $rows,
 		array $prompt_gaps = [],
 		int $hidden_count = 0,
-		bool $read_only = false
+		bool $read_only = false,
+		array $rolling = []
 	): void {
 		$nav         = $this->get_nav_dates( $week_start );
 		$page_url    = add_query_arg( $this->host_query_args(), admin_url( 'admin.php' ) );
@@ -565,7 +629,11 @@ final class WeeklyOverviewPage {
 
 		printf(
 			'<p class="description">%s</p>',
-			esc_html__( 'The dispatch week starts on your dispatch day (see Settings → Schedule); Email Delivery → Analytics groups by calendar week instead.', 'dantian-course-cadence' )
+			sprintf(
+				/* translators: %s: link to the Schedule settings, labelled "Settings → Schedule" */
+				esc_html__( 'The dispatch week starts on your dispatch day (see %s); Email Delivery → Analytics groups by calendar week instead.', 'dantian-course-cadence' ),
+				'<a href="' . esc_url( admin_url( 'admin.php?page=dantian-course-cadence-settings&tab=schedule' ) ) . '">' . esc_html__( 'Settings → Schedule', 'dantian-course-cadence' ) . '</a>'
+			)
 		);
 
 		if ( $read_only ) {
@@ -583,9 +651,10 @@ final class WeeklyOverviewPage {
 		}
 
 		// Summary cards.
-		$total_prompts  = count( $rows );
-		$unique_courses = count( array_unique( array_column( $rows, 'course_id' ) ) );
-		$paused_count   = count( array_filter( $rows, static fn( $r ) => $r['is_paused'] ) );
+		$total_prompts  = count( $rows ) + array_sum( array_map( static fn( $r ) => count( $r['subjects'] ), $rolling ) );
+		$unique_courses = count( array_unique( array_column( $rows, 'course_id' ) ) ) + count( $rolling );
+		// Classes, not prompts: a paused rolling class has no prompt rows of its own.
+		$paused_count = count( array_unique( array_column( array_filter( array_merge( $rows, $rolling ), static fn( $r ) => $r['is_paused'] ), 'course_id' ) ) );
 
 		echo '<div class="dcc-dashboard-cards dcc-card-grid">';
 		$this->render_card( _n( 'Prompt', 'Prompts', $total_prompts, 'dantian-course-cadence' ), $total_prompts, 'neutral' );
@@ -602,7 +671,7 @@ final class WeeklyOverviewPage {
 				// authored prompt for it — name the concrete gap instead of a
 				// generic message.
 				$this->render_prompt_gap_notice( $prompt_gaps, $week_label, $read_only );
-			} else {
+			} elseif ( empty( $rolling ) ) {
 				printf(
 					'<div class="dcc-empty-state"><p>%s</p></div>',
 					esc_html__( 'No prompts scheduled for this week. No active timelines cover this date range.', 'dantian-course-cadence' )
@@ -620,6 +689,73 @@ final class WeeklyOverviewPage {
 				$read_only
 			);
 		}
+
+		if ( ! empty( $rolling ) ) {
+			$this->render_rolling_group( $rolling, $read_only );
+		}
+	}
+
+	/**
+	 * Render the rolling classes: each student gets the prompts of their own week, so there is no
+	 * student week to name for the class (A1). The trainers' week and prompts are named.
+	 *
+	 * @param array<int,array{course_name:string,course_id:int,timeline_id:int,is_paused:bool,last_week:int,week:int,subjects:string[]}> $rolling   Active rolling classes, by name.
+	 * @param bool                                                                                                                       $read_only True for the print view: names without links.
+	 */
+	private function render_rolling_group( array $rolling, bool $read_only ): void {
+		echo '<section class="dcc-weekly-rolling" aria-labelledby="dcc-weekly-rolling-title">';
+		echo '<h2 id="dcc-weekly-rolling-title">' . esc_html__( 'Rolling timelines', 'dantian-course-cadence' ) . '</h2>';
+		echo '<p class="description">' . esc_html__( 'Each student receives the prompts for their own week, counted from their enrolment date, so there is no single student week to show. Trainers receive the week counted from the start of the timeline.', 'dantian-course-cadence' ) . '</p>';
+		echo '<table class="widefat striped dcc-weekly-rolling__table"><thead><tr>';
+		echo '<th scope="col">' . esc_html( CourseHelper::labels()['singular'] ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Prompts', 'dantian-course-cadence' ) . '</th>';
+		echo '<th scope="col">' . esc_html__( 'Status', 'dantian-course-cadence' ) . '</th>';
+		echo '</tr></thead><tbody>';
+		foreach ( $rolling as $row ) {
+			echo '<tr><th scope="row">';
+			if ( $read_only ) {
+				echo esc_html( $row['course_name'] );
+			} else {
+				printf(
+					'<a href="%s">%s</a>',
+					esc_url(
+						add_query_arg(
+							[
+								'page'             => 'dantian-course-cadence-workspace',
+								'dhcc_course_id'   => $row['course_id'],
+								'dhcc_timeline_id' => $row['timeline_id'],
+							],
+							admin_url( 'admin.php' )
+						)
+					),
+					esc_html( $row['course_name'] )
+				);
+			}
+			echo '</th><td>';
+			if ( $row['last_week'] > 0 ) {
+				/* translators: %d: the last week number that has a prompt */
+				echo esc_html( sprintf( __( 'Up to week %d', 'dantian-course-cadence' ), $row['last_week'] ) );
+				echo '<br>';
+				echo esc_html(
+					sprintf(
+						/* translators: 1: week number, 2: the subjects trainers are sent that week, separated by semicolons, or "none" */
+						__( 'Trainers, Week %1$d: %2$s', 'dantian-course-cadence' ),
+						$row['week'],
+						[] !== $row['subjects'] ? implode( '; ', $row['subjects'] ) : __( 'none', 'dantian-course-cadence' )
+					)
+				);
+			} else {
+				esc_html_e( 'No prompts yet', 'dantian-course-cadence' );
+			}
+			echo '</td><td>';
+			printf(
+				'<span class="dcc-badge dcc-badge--compact dcc-badge--%s">%s</span>',
+				$row['is_paused'] ? 'paused' : 'future',
+				$row['is_paused'] ? esc_html__( 'Paused', 'dantian-course-cadence' ) : esc_html__( 'Rolling', 'dantian-course-cadence' )
+			);
+			echo '</td></tr>';
+		}
+		echo '</tbody></table></section>';
 	}
 
 	/**
@@ -654,7 +790,7 @@ final class WeeklyOverviewPage {
 			echo '<div class="dcc-course-checkboxes" style="display:flex;flex-wrap:wrap;gap:6px 20px;margin:6px 0 10px;">';
 
 			// Select all / clear toggle.
-			echo '<label style="display:flex;align-items:center;gap:4px;font-style:italic;color:#646970;">'
+			echo '<label style="display:flex;align-items:center;gap:4px;">'
 				. '<input type="checkbox" id="dcc-course-select-all" style="margin:0;"' . checked( $no_course_filter, true, false ) . '>'
 				. '<span>' . esc_html__( 'All / none', 'dantian-course-cadence' ) . '</span>'
 				. '</label>';
@@ -662,7 +798,7 @@ final class WeeklyOverviewPage {
 			foreach ( $timeline_courses as $course ) {
 				$course_check_id = absint( $course->ID );
 				printf(
-					'<label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" name="courses[]" value="%s" class="dcc-course-cb"%s> <span>%s</span></label>',
+					'<label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" name="courses[]" value="%s" class="dcc-course-cb" style="margin:0;"%s><span>%s</span></label>',
 					esc_attr( (string) $course_check_id ),
 					checked( $no_course_filter || in_array( $course_check_id, $filter_course_ids, true ), true, false ),
 					esc_html( $course->post_title )
@@ -769,7 +905,7 @@ final class WeeklyOverviewPage {
 				);
 			}
 
-			$audience_label                              = $this->get_audience_label( $row['audience'] );
+			$audience_label                              = $this->get_audience_label( $row['audience'], (string) ( $row['prompt_type'] ?? PromptRepository::TYPE_GUIDANCE ) );
 			$edit_url                                    = add_query_arg(
 				[
 					'page'             => 'dantian-course-cadence-workspace',
@@ -784,7 +920,7 @@ final class WeeklyOverviewPage {
 				'week'     => (int) $row['week_number'],
 				'audience' => $audience_label,
 				'subject'  => $row['subject'],
-				'body'     => $row['body'],
+				'body'     => PlaceholderHelper::render_for_listing( (string) $row['body'], (int) $row['course_id'], (int) $row['week_number'] ),
 				'edit_url' => $edit_url,
 			];
 
@@ -793,9 +929,21 @@ final class WeeklyOverviewPage {
 				echo ' class="dcc-row-paused"';
 			}
 			echo '>';
-			echo '<td>' . esc_html( $audience_label ) . '</td>';
-			echo '<td>' . esc_html( $row['subject'] ) . '</td>';
-			echo '<td>';
+			// Below 782px the cells stack, and each shows its heading from data-colname (UX-23).
+			echo '<td data-colname="' . esc_attr__( 'Audience', 'dantian-course-cadence' ) . '">' . esc_html( $audience_label ) . '</td>';
+			echo '<td data-colname="' . esc_attr__( 'Subject', 'dantian-course-cadence' ) . '">' . esc_html( $row['subject'] );
+			if ( ! empty( $row['session'] ) ) {
+				// 1.1.0: the linked Training Hub session; a moved or cancelled one warns.
+				$warning = SessionLinkService::link_warning( $row['session'] );
+				printf(
+					' <span class="dcc-badge dcc-badge--compact dcc-badge--session%1$s"><span class="screen-reader-text">%2$s </span>%3$s</span>',
+					'' !== $warning ? ' dcc-badge--session-warning' : '',
+					esc_html__( 'Linked session:', 'dantian-course-cadence' ),
+					esc_html( '' !== $warning ? SessionLinkService::link_label( $row['session'] ) . ' — ' . $warning : SessionLinkService::link_label( $row['session'] ) )
+				);
+			}
+			echo '</td>';
+			echo '<td data-colname="' . esc_attr__( 'Status', 'dantian-course-cadence' ) . '">';
 			if ( $row['is_paused'] ) {
 				echo '<span class="dcc-badge dcc-badge--compact dcc-badge--paused">' . esc_html__( 'Paused', 'dantian-course-cadence' ) . '</span>';
 			} elseif ( null !== $row['break'] ) {
@@ -827,7 +975,8 @@ final class WeeklyOverviewPage {
 			echo '</td>';
 			if ( ! $read_only ) {
 				printf(
-					'<td><button type="button" class="button button-small dcc-weekly-view-btn" data-prompt-id="%d">%s<span class="screen-reader-text"> %s</span></button></td>',
+					'<td data-colname="%s"><button type="button" class="button button-small dcc-weekly-view-btn" data-prompt-id="%d">%s<span class="screen-reader-text"> %s</span></button></td>',
+					esc_attr__( 'Actions', 'dantian-course-cadence' ),
 					(int) $row['prompt_id'],
 					esc_html__( 'View', 'dantian-course-cadence' ),
 					esc_html(
@@ -896,17 +1045,21 @@ final class WeeklyOverviewPage {
 	}
 
 	/**
-	 * Get human-readable audience label.
+	 * Get human-readable audience label. A Trainer prompt also names its type (DB v2,
+	 * D-21): "Trainer · Session plan" or "Trainer · Notice".
 	 *
-	 * @param string $audience Raw audience value.
+	 * @param string $audience    Raw audience value.
+	 * @param string $prompt_type Resolved prompt type ('guidance' | 'notice').
 	 * @return string Translated label.
 	 */
-	private function get_audience_label( string $audience ): string {
+	private function get_audience_label( string $audience, string $prompt_type = PromptRepository::TYPE_GUIDANCE ): string {
 		switch ( $audience ) {
 			case 'student':
 				return __( 'Student', 'dantian-course-cadence' );
 			case 'trainer':
-				return __( 'Trainer', 'dantian-course-cadence' );
+				return PromptRepository::TYPE_NOTICE === $prompt_type
+					? __( 'Trainer · Notice', 'dantian-course-cadence' )
+					: __( 'Trainer · Session plan', 'dantian-course-cadence' );
 			case 'both':
 				return __( 'Student + Trainer', 'dantian-course-cadence' );
 			default:

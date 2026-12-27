@@ -358,9 +358,20 @@ final class TimelineService {
 	 * @return array|null Matching timeline row or null.
 	 */
 	private function find_active_timeline( int $course_id, string $reference_date ): ?array {
+		return self::first_covering( $this->get_course_timelines( $course_id ), $reference_date );
+	}
+
+	/**
+	 * The first of these timelines whose dates cover a day: the one definition of "current".
+	 *
+	 * @param array  $timelines      Rows of one course in start_date, id order.
+	 * @param string $reference_date Reference date/datetime.
+	 * @return array|null Matching row or null.
+	 */
+	private static function first_covering( array $timelines, string $reference_date ): ?array {
 		$reference_day = ( new DateTime( $reference_date ) )->format( 'Y-m-d' );
 
-		foreach ( $this->get_course_timelines( $course_id ) as $timeline ) {
+		foreach ( $timelines as $timeline ) {
 			$start = DateTime::createFromFormat( 'Y-m-d H:i:s', $timeline['start_date'] );
 			$end   = DateTime::createFromFormat( 'Y-m-d H:i:s', $timeline['end_date'] );
 
@@ -441,12 +452,11 @@ final class TimelineService {
 	}
 
 	/**
-	 * Total scheduled weeks for a FIXED timeline — the calendar span less break weeks, in whole weeks (R-3, R-06).
+	 * Total scheduled weeks for a FIXED timeline: the week its last day falls in, less break weeks (R-3, R-06, AS-01).
 	 *
 	 * The single upper-bound source: the student renderer clamps the displayed current/
-	 * requested week to this so the heading, week-nav, and progress bar agree (previously
-	 * calculate_week_number()'s unclamped floor(days/7)+1 produced "Week N+1" in the nav
-	 * while the bar clamped to "Week N of N"). The progress bar reads this same method, so
+	 * requested week to this so the heading, week-nav, and progress bar agree. It counts the
+	 * way calculate_week_number() does, so the last day is always in the last week. The progress bar reads this same method, so
 	 * there is one formula. Returns 0 for a rolling timeline (open-ended → no meaningful
 	 * cap) or unparseable dates (caller treats 0 as "do not clamp").
 	 *
@@ -472,7 +482,8 @@ final class TimelineService {
 		}
 		$total_days = (int) $start->diff( $end )->format( '%a' );
 		$net_days   = $total_days - self::break_days_between( $timeline, $start, $end );
-		return max( 1, (int) ceil( $net_days / 7 ) );
+		// The end date is a day of the schedule, so the total is the week that day falls in (AS-01).
+		return max( 1, (int) floor( $net_days / 7 ) + 1 );
 	}
 
 	/**
@@ -596,6 +607,30 @@ final class TimelineService {
 		$adjusted_days = max( 0, $total_days - self::break_days_between( $timeline, $start, $target ) );
 
 		return (int) floor( $adjusted_days / DateHelper::DAYS_PER_WEEK ) + 1;
+	}
+
+	/**
+	 * The furthest week the timeline has reached by a date.
+	 *
+	 * A break of 4 to 6 (or 11 to 13) days counts as whole weeks once it is over, so the week number
+	 * can step back for up to three days (kept on purpose: records/decisions/email-features.md,
+	 * 2026-09-21). A rule about weeks already behind the class must not step back with it, so this is
+	 * the higher of the week number and the week each finished break was entered from.
+	 *
+	 * @param array  $timeline Timeline row.
+	 * @param string $date     Reference date.
+	 * @return int Week number; 0 when not started.
+	 */
+	public function furthest_week( array $timeline, string $date ): int {
+		$week  = $this->calculate_week_number( $timeline, $date );
+		$today = substr( $date, 0, 10 );
+		foreach ( self::break_periods( $timeline ) as $break ) {
+			$parsed = self::parse_break( $break );
+			if ( null !== $parsed && $parsed[1]->format( 'Y-m-d' ) < $today ) {
+				$week = max( $week, $this->calculate_week_number( $timeline, $parsed[1]->format( 'Y-m-d' ) ) );
+			}
+		}
+		return $week;
 	}
 
 	/**
@@ -929,6 +964,59 @@ final class TimelineService {
 	}
 
 	/**
+	 * D-46 (1.1.0): the scheduled dispatch that sends week $week of a fixed timeline. It walks the
+	 * dispatch occurrences from the one before the week begins and asks the dispatch preview's own
+	 * rule, DispatchAlertService::classify(), at each: the first occurrence it classifies as sending
+	 * $week is the date. So a break pushes the date to the first occurrence after it, an occurrence
+	 * on the week's first day is that week's, and the list can never name a date the preview would
+	 * not. The Weekly Prompts list shows this date.
+	 *
+	 * @param array $timeline Timeline row.
+	 * @param int   $week     Week number (1-based).
+	 * @return string|null Site-local Y-m-d H:i:s, or null for a Rolling or paused timeline, a week
+	 *                     below 1, or a week no weekly dispatch sends (a break over its dispatch day,
+	 *                     or the timeline ends first).
+	 */
+	public function dispatch_at_for_week( array $timeline, int $week ): ?string {
+		if ( $week < 1 || self::is_rolling( $timeline ) ) {
+			return null;
+		}
+		$start = $this->week_start_date( $timeline, $week );
+		if ( null === $start ) {
+			return null;
+		}
+		require_once DHCC_PLUGIN_DIR . '/src/php/services/DispatchAlertService.php';
+		$day  = CronScheduler::get_dispatch_day();
+		$time = CronScheduler::get_dispatch_time();
+
+		// From the last occurrence before the week begins, forward. Bounded: a year of occurrences.
+		$occurrence = CronScheduler::previous_occurrence( new \DateTimeImmutable( $start->format( 'Y-m-d' ) . ' 00:00:00', wp_timezone() ), $day, $time );
+		for ( $i = 0; $i < 53; $i++ ) {
+			$at = $occurrence->format( 'Y-m-d H:i:s' );
+			// The preview lists only timelines still running at the dispatch.
+			if ( self::has_ended( $timeline, $at ) ) {
+				return null;
+			}
+			// Every week counts as having content: the date is asked for weeks that hold prompts.
+			$plan = DispatchAlertService::classify( $timeline, $at, $this, static fn(): int => 1 );
+			if ( 'paused' === $plan['status'] ) {
+				return null;
+			}
+			if ( 'sends' === $plan['status'] ) {
+				if ( $plan['week'] === $week ) {
+					return $at;
+				}
+				if ( $plan['week'] > $week ) {
+					return null;
+				}
+			}
+			$occurrence = $occurrence->modify( '+7 days' );
+		}
+
+		return null;
+	}
+
+	/**
 	 * The week whose guidance is DUE — has had a dispatch run for it — as at $now.
 	 *
 	 * Use this, not calculate_week_number(), to cap catch-up sends and to decide who is
@@ -973,6 +1061,9 @@ final class TimelineService {
 
 	/**
 	 * Update an existing timeline and invalidate related cache.
+	 *
+	 * Applies the change as given. What a non-administrator may do to a running timeline is decided
+	 * by the REST route, through change_unwinds_schedule() and would_replace_running().
 	 *
 	 * @param int   $timeline_id Timeline ID.
 	 * @param array $data        Timeline update payload.
@@ -1137,6 +1228,89 @@ final class TimelineService {
 			'start' => $start_date->format( 'Y-m-d H:i:s' ),
 			'end'   => $end_date->format( 'Y-m-d H:i:s' ),
 		];
+	}
+
+	/**
+	 * Whether a change to a running timeline takes back part of the schedule students are on (DS-07).
+	 *
+	 * True when the type changes, or a fixed timeline would end earlier, count a lower week today, or
+	 * have reached fewer weeks by $now (a later start, or a break laid over weeks already taught).
+	 * Both week numbers count: a short break can lower today's week and leave the furthest one. An
+	 * extension, an earlier start and a coming break leave every delivered week where it is.
+	 *
+	 * @param array  $existing Stored timeline row.
+	 * @param array  $change   New `timeline_type`, `start_date`, `end_date` and `meta`.
+	 * @param string $now      Site-local 'Y-m-d H:i:s' reference time.
+	 * @return bool True when the change unwinds the schedule.
+	 */
+	public function change_unwinds_schedule( array $existing, array $change, string $now ): bool {
+		$type = self::canonical_type( (string) $change['timeline_type'] );
+		if ( self::canonical_type( (string) $existing['timeline_type'] ) !== $type ) {
+			return true;
+		}
+		if ( 'rolling' === $type ) {
+			return false; // The write keeps a rolling row's stored dates.
+		}
+		$dates = $this->normalize_dates( (string) $change['start_date'], (string) $change['end_date'] );
+		if ( null === $dates ) {
+			return false; // The write itself refuses these.
+		}
+		$changed = array_merge(
+			$existing,
+			[
+				'start_date' => $dates['start'],
+				'end_date'   => $dates['end'],
+				'meta'       => $change['meta'],
+			]
+		);
+		return substr( $dates['end'], 0, 10 ) < substr( (string) $existing['end_date'], 0, 10 )
+			|| ! self::has_started( $changed, $now )
+			|| $this->calculate_week_number( $changed, $now ) < $this->calculate_week_number( $existing, $now )
+			|| $this->furthest_week( $changed, $now ) < $this->furthest_week( $existing, $now );
+	}
+
+	/**
+	 * Whether a write would leave a course following another timeline than the one running now.
+	 *
+	 * Decided from the result: the course's rows with the write applied, read by first_covering().
+	 * It catches a timeline put in front of the running one, and the running one moved behind another.
+	 *
+	 * @param int    $course_id   Course ID.
+	 * @param array  $candidate   `timeline_type`, `start_date` and `end_date` as sent.
+	 * @param string $now         Site-local 'Y-m-d H:i:s' reference time.
+	 * @param int    $timeline_id The timeline being changed; 0 for a new one.
+	 * @return bool True when the running timeline would stop being the current one.
+	 */
+	public function would_replace_running( int $course_id, array $candidate, string $now, int $timeline_id = 0 ): bool {
+		$rows    = array_column( $this->get_course_timelines( $course_id ), null, 'id' );
+		$running = self::first_covering( $rows, $now );
+		if ( null === $running ) {
+			return false;
+		}
+
+		if ( 'rolling' === self::canonical_type( (string) $candidate['timeline_type'] ) ) {
+			// A new rolling timeline starts now; a changed one keeps its stored start.
+			$dates = [
+				'start' => (string) ( $rows[ $timeline_id ]['start_date'] ?? $now ),
+				'end'   => self::ROLLING_END_DATE,
+			];
+		} else {
+			$dates = $this->normalize_dates( (string) $candidate['start_date'], (string) $candidate['end_date'] );
+			if ( null === $dates ) {
+				return false; // The write itself refuses these.
+			}
+		}
+
+		$id          = $timeline_id > 0 ? $timeline_id : PHP_INT_MAX; // A new row gets the highest id.
+		$rows[ $id ] = [
+			'id'         => $id,
+			'start_date' => $dates['start'],
+			'end_date'   => $dates['end'],
+		];
+		// The repository's order.
+		usort( $rows, static fn( array $a, array $b ): int => [ $a['start_date'], (int) $a['id'] ] <=> [ $b['start_date'], (int) $b['id'] ] );
+
+		return (int) ( self::first_covering( $rows, $now )['id'] ?? 0 ) !== (int) $running['id'];
 	}
 
 	/**

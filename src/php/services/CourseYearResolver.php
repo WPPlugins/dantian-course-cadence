@@ -94,7 +94,7 @@ final class CourseYearResolver {
 	}
 
 	/**
-	 * Print the year select every PHP year filter shares (2E-008): label plus select, "All Years"
+	 * Print the year select every PHP year filter shares (2E-008): label plus select, "All years"
 	 * first, then each year. The caller owns the form and its class control.
 	 *
 	 * @param string             $filter_year     Selected year, or 'all'.
@@ -107,7 +107,7 @@ final class CourseYearResolver {
 		printf(
 			'<option value="all"%s>%s</option>',
 			selected( $filter_year, 'all', false ),
-			esc_html__( 'All Years', 'dantian-course-cadence' )
+			esc_html__( 'All years', 'dantian-course-cadence' )
 		);
 		foreach ( $available_years as $year ) {
 			printf(
@@ -133,7 +133,7 @@ final class CourseYearResolver {
 		printf(
 			'<p class="dcc-report-scope"><strong>%1$s</strong> %2$s · <strong>%3$s</strong> %4$s · %5$s</p>',
 			esc_html__( 'Year:', 'dantian-course-cadence' ),
-			esc_html( 'all' === $filter_year ? __( 'All Years', 'dantian-course-cadence' ) : $filter_year ),
+			esc_html( 'all' === $filter_year ? __( 'All years', 'dantian-course-cadence' ) : $filter_year ),
 			esc_html( $item_label ),
 			esc_html( $item_text ),
 			esc_html( $shown_phrase )

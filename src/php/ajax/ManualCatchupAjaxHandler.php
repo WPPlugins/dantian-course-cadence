@@ -103,8 +103,7 @@ final class ManualCatchupAjaxHandler {
 		$timeline           = ( new TimelineService() )->get_active_timeline( $course_id );
 		if ( null !== $timeline && TimelineService::is_rolling( $timeline ) ) {
 			// Rolling: the pending-weeks send, which caps at the student's enrolment-date due week.
-			// The enrolment catch-up gather (prepare_catchup()) stays fixed-only, as the drain's
-			// backstop.
+			// The enrolment catch-up gather (prepare_catchup()) sends a rolling student week 1 at most.
 			$result = $enrollment_service->send_pending_weeks( $course_id, $user_id, $scope['weeks'] );
 		} else {
 			// 'pending': the target is an existing student, so no new-enrolment welcome wording.

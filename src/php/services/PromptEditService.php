@@ -112,7 +112,20 @@ final class PromptEditService {
 			return '';
 		}
 
-		return self::lock_reason_for( $week, $current_week, $emails_sent );
+		return self::lock_reason_for( $week, self::furthest_week( $timeline, $current_week ), $emails_sent );
+	}
+
+	/**
+	 * The furthest week the class has reached: a short break must not unlock a past week.
+	 *
+	 * @param array $timeline     Timeline row.
+	 * @param int   $current_week Current week of the timeline (floored at 1).
+	 * @return int Week number.
+	 */
+	private static function furthest_week( array $timeline, int $current_week ): int {
+		static $service = null;
+		$service      ??= new TimelineService(); // Called once per week in a list.
+		return max( $current_week, $service->furthest_week( $timeline, current_time( 'Y-m-d' ) ) );
 	}
 
 	/**
@@ -129,7 +142,7 @@ final class PromptEditService {
 			return '';
 		}
 
-		return self::lock_kind_for( $week, $current_week, $emails_sent );
+		return self::lock_kind_for( $week, self::furthest_week( $timeline, $current_week ), $emails_sent );
 	}
 
 	/**
@@ -201,7 +214,7 @@ final class PromptEditService {
 			$current_week = 1;
 		}
 
-		$emails_sent = ( new EmailTrackingService() )->has_sent_for_week( (int) $timeline['course_id'], $week );
+		$emails_sent = ( new EmailTrackingService() )->has_sent_for_timeline_week( (int) $timeline['id'], $week );
 
 		return self::lock_reason_for_timeline( $timeline, $week, $current_week, $emails_sent );
 	}
@@ -290,7 +303,7 @@ final class PromptEditService {
 		if ( $this->is_auto_approve_mode() ) {
 			// Verify user is actually a trainer for this prompt's course.
 			if ( ! $prompt ) {
-				return new \WP_Error( 'dhcc_invalid_prompt', __( 'Invalid prompt ID.', 'dantian-course-cadence' ) );
+				return new \WP_Error( 'dhcc_invalid_prompt', __( 'This prompt could not be found. Reload the page and try again.', 'dantian-course-cadence' ) );
 			}
 
 			// The course_id comes from the timeline (prompts don't have a direct course_id).

@@ -20,7 +20,7 @@ import {
 	hide,
 	setText,
 } from 'dhcc-dom';
-import { createAjaxClient } from 'dhcc-api';
+import { DIALOG_TIMEOUT_MS, createAjaxClient } from 'dhcc-api';
 import { frontendConfig } from 'dhcc-config';
 import { openDialog } from 'dhcc-modal-manager';
 
@@ -51,9 +51,21 @@ export const initEditSuggestions = () => {
 	// backdrop rule. `dialogHandle` is non-null while the dialog is open.
 	let dialogHandle = null;
 
+	// The "discard this suggestion?" question over it, while that is open.
+	const discardElement = byId('dcc-edit-discard-modal');
+	let discardHandle = null;
+
+	// The field values the dialog opened with (or last submitted): anything else
+	// is typing that closing would lose.
+	let savedValues = '';
+
 	// Pending success auto-close. Owned here so a manual close or a re-open
 	// cancels it instead of letting it close a different prompt's dialog.
 	let autoCloseTimer = null;
+
+	// An applied edit is waiting for the page to reload: until then the card and its button
+	// hold the old text. Closing early reloads at once, so no other dialog can open over it.
+	let reloadOwed = false;
 
 	const clearAutoCloseTimer = () => {
 		if (autoCloseTimer !== null) {
@@ -75,8 +87,11 @@ export const initEditSuggestions = () => {
 	const ajaxClient = createAjaxClient({
 		ajaxUrl,
 		nonce,
+		genericMessage: frontendConfig.get('submitError'),
 		sessionExpiredMessage: frontendConfig.get('sessionExpiredMessage'),
 		networkMessage: frontendConfig.get('networkMessage'),
+		timeoutMs: DIALOG_TIMEOUT_MS,
+		timeoutMessage: frontendConfig.get('timeoutMessage'),
 	});
 
 	// True from the moment a submission starts until the dialog closes (or the
@@ -85,8 +100,16 @@ export const initEditSuggestions = () => {
 	// <body> inside the open dialog.
 	let submitting = false;
 
+	// True only while the request itself is out: the dialog cannot be closed then.
+	let sending = false;
+
 	const setSubmitting = (busy) => {
 		submitting = busy;
+		// Read-only until the dialog closes or the request fails: what is typed then would
+		// be lost when the dialog closes by itself. Focus stays in the field.
+		[subjectInput, bodyInput, reasonInput].forEach((input) => {
+			input.readOnly = busy;
+		});
 		if (!submitButton) {
 			return;
 		}
@@ -96,6 +119,9 @@ export const initEditSuggestions = () => {
 			submitButton.removeAttribute('aria-disabled');
 		}
 	};
+
+	const currentValues = () =>
+		JSON.stringify([subjectInput.value, bodyInput.value, reasonInput.value]);
 
 	/**
 	 * Restore the submit button to its idle state.
@@ -127,6 +153,7 @@ export const initEditSuggestions = () => {
 		subjectInput.value = promptSubject;
 		bodyInput.value = promptBody;
 		reasonInput.value = '';
+		savedValues = currentValues();
 
 		clearAutoCloseTimer();
 		resetSubmitButton();
@@ -142,10 +169,14 @@ export const initEditSuggestions = () => {
 		// re-rendered, so the node stays connected.
 		dialogHandle = openDialog(modalElement, {
 			returnFocus: () => button,
+			onRequestClose: requestClose,
 			onClose() {
 				dialogHandle = null;
 				clearAutoCloseTimer();
 				resetSubmitButton();
+				if (reloadOwed) {
+					window.location.reload();
+				}
 			},
 		});
 	};
@@ -156,6 +187,28 @@ export const initEditSuggestions = () => {
 	const closeModal = () => {
 		if (dialogHandle) {
 			dialogHandle.close();
+		}
+	};
+
+	/**
+	 * Escape, the backdrop, the close button and Cancel: close, but ask first when
+	 * that would lose typing. Refused while a submission is on its way.
+	 */
+	const requestClose = () => {
+		if (sending) {
+			return;
+		}
+		if (!discardElement || currentValues() === savedValues) {
+			closeModal();
+			return;
+		}
+		if (!discardHandle) {
+			discardHandle = openDialog(discardElement, {
+				initialFocus: '#dcc-edit-keep-editing',
+				onClose() {
+					discardHandle = null;
+				},
+			});
 		}
 	};
 
@@ -204,13 +257,31 @@ export const initEditSuggestions = () => {
 	];
 
 	/**
+	 * Tie a field to its error, when it has one, and keep the help the page tied to it (M12).
+	 *
+	 * @param {Object}  field    Entry of requiredFields.
+	 * @param {boolean} hasError Whether its error is showing.
+	 */
+	const describeField = (field, hasError) => {
+		const others = (field.input.getAttribute('aria-describedby') || '')
+			.split(/\s+/)
+			.filter((id) => id && id !== field.error.id);
+		const ids = hasError ? [field.error.id, ...others] : others;
+		if (ids.length) {
+			field.input.setAttribute('aria-describedby', ids.join(' '));
+		} else {
+			field.input.removeAttribute('aria-describedby');
+		}
+	};
+
+	/**
 	 * Clear one field's invalid state and its visible error.
 	 *
 	 * @param {Object} field Entry of requiredFields.
 	 */
 	const clearFieldError = (field) => {
 		field.input.removeAttribute('aria-invalid');
-		field.input.removeAttribute('aria-describedby');
+		describeField(field, false);
 		setText(field.error, '');
 		hide(field.error);
 	};
@@ -223,7 +294,7 @@ export const initEditSuggestions = () => {
 	const setFieldError = (field) => {
 		const message = frontendConfig.get(field.configKey, field.fallback);
 		field.input.setAttribute('aria-invalid', 'true');
-		field.input.setAttribute('aria-describedby', field.error.id);
+		describeField(field, true);
 		setText(field.error, message);
 		show(field.error);
 	};
@@ -370,6 +441,7 @@ export const initEditSuggestions = () => {
 			frontendConfig.get('submittingLabel', 'Submitting…')
 		);
 		hide(messageDiv);
+		sending = true;
 
 		try {
 			const response = await ajaxClient.post('dhcc_suggest_edit', {
@@ -378,6 +450,10 @@ export const initEditSuggestions = () => {
 				body,
 				reason,
 			});
+
+			// Sent: closing loses nothing now.
+			sending = false;
+			savedValues = currentValues();
 
 			// Show success message
 			showMessage(
@@ -398,6 +474,7 @@ export const initEditSuggestions = () => {
 
 			// If auto-approved, reload page to show updated content
 			if (response.auto_applied) {
+				reloadOwed = true;
 				setTimeout(() => {
 					window.location.reload();
 				}, 1500);
@@ -415,6 +492,7 @@ export const initEditSuggestions = () => {
 				}, 2000);
 			}
 		} catch (error) {
+			sending = false;
 			showMessage(
 				error.message ||
 					frontendConfig.get(
@@ -439,10 +517,17 @@ export const initEditSuggestions = () => {
 		(closeButton) => {
 			on(closeButton, 'click', (e) => {
 				e.preventDefault();
-				closeModal();
+				requestClose();
 			});
 		}
 	);
+
+	// The question's two answers
+	on(byId('dcc-edit-keep-editing'), 'click', () => discardHandle?.close());
+	on(byId('dcc-edit-discard'), 'click', () => {
+		discardHandle?.close();
+		closeModal();
+	});
 
 	// Open modal when suggest edit button clicked
 	delegate(document, 'click', '.dcc-suggest-edit-btn', (e) => {

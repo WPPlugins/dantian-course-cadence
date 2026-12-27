@@ -21,6 +21,9 @@ require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CourseHelper.php';
 // R-23c: the Test Emails class picker marks classes that have no timeline.
 require_once DHCC_PLUGIN_DIR . '/src/php/services/TimelineService.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/services/PendingCatchupService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailService.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/ajax/DispatchAjaxHandler.php';
 // S1-14: the report tabs link to the standalone print view.
 require_once DHCC_PLUGIN_DIR . '/src/php/services/AdminPrintView.php';
 
@@ -42,6 +45,11 @@ final class EmailDashboardPage {
 	 * @var EmailTrackingService
 	 */
 	private EmailTrackingService $tracking;
+
+	/**
+	 * Most failed emails the Send & Status tab lists.
+	 */
+	private const FAILED_EMAILS_SHOWN = 50;
 
 	/**
 	 * Hook suffix for the submenu page.
@@ -127,7 +135,7 @@ final class EmailDashboardPage {
 	 */
 	public function render_page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ) );
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'dantian-course-cadence' ), '', [ 'response' => 403 ] );
 		}
 
 		$courses = $this->courses();
@@ -279,22 +287,210 @@ final class EmailDashboardPage {
 		$failed = (int) ( $global_all['failed'] ?? 0 );
 
 		echo '<div class="dcc-settings-panel">';
+		echo '<h2>' . esc_html__( 'Since the plugin was installed', 'dantian-course-cadence' ) . '</h2>';
 		// UXR-F3: these three cards carry stable ids so the dispatch-trigger JS
 		// can refresh their values from the AJAX response instead of leaving the
 		// pre-trigger totals on screen after a successful dispatch.
 		echo '<div class="dcc-dashboard-cards dcc-card-grid">';
 		$this->render_card( __( 'Delivery records', 'dantian-course-cadence' ), (int) ( $global_all['total'] ?? 0 ), 'neutral', '', 'dcc-kpi-total' );
 		$this->render_card( __( 'Guidance items delivered', 'dantian-course-cadence' ), (int) ( $global_all['sent'] ?? 0 ), 'success', '', 'dcc-kpi-delivered' );
-		$this->render_card( __( 'Guidance items failed', 'dantian-course-cadence' ), $failed, $failed > 0 ? 'error' : 'success', '', 'dcc-kpi-failed' );
+		$this->render_card( __( 'Guidance items failed', 'dantian-course-cadence' ), $failed, $failed > 0 ? 'error' : 'neutral', '', 'dcc-kpi-failed' );
 		echo '</div>';
 		echo '</div>'; // .dcc-settings-panel
+
+		if ( $failed > 0 ) {
+			$this->render_failed_emails_section( $courses );
+		}
 
 		// L-10: with nothing to send, say why and leave both actions visible but disabled.
 		$notice_id = $this->render_nothing_to_send_notice( $courses );
 		$this->render_dispatch_section( $notice_id, $read_only );
 		if ( ! $read_only ) {
+			$this->render_session_plan_section( $courses );
 			$this->render_manual_catchup_section( $courses, $notice_id );
 		}
+	}
+
+	/**
+	 * Who did not get an email, for which week, why, and whether it will be tried again (M6).
+	 *
+	 * @param array $courses Lightweight course objects.
+	 */
+	private function render_failed_emails_section( array $courses ): void {
+		$rows = $this->repository->get_failed_emails( self::FAILED_EMAILS_SHOWN + 1 );
+		if ( [] === $rows ) {
+			return;
+		}
+		$more   = count( $rows ) > self::FAILED_EMAILS_SHOWN;
+		$rows   = array_slice( $rows, 0, self::FAILED_EMAILS_SHOWN );
+		$users  = UserBatchLoader::load_users_minimal( array_map( static fn( array $row ): int => (int) $row['user_id'], $rows ) );
+		$titles = array_column( $courses, 'post_title', 'ID' );
+		$max    = EmailTrackingRepository::MAX_RETRIES;
+
+		echo '<div class="dcc-settings-panel" id="dcc-failed-emails">';
+		echo '<h2>' . esc_html__( 'Emails that failed', 'dantian-course-cadence' ) . '</h2>';
+		printf(
+			'<p>%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: %s: number of automatic retries */
+					_n( 'A failed email is tried again every hour, up to %s time. When no retries are left, fix the cause, then send the week to a student with Manual Catch-up, which does not send to trainers.', 'A failed email is tried again every hour, up to %s times. When no retries are left, fix the cause, then send the week to a student with Manual Catch-up, which does not send to trainers.', $max, 'dantian-course-cadence' ),
+					number_format_i18n( $max )
+				)
+			)
+		);
+		if ( $more ) {
+			printf(
+				'<p>%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: number of emails listed */
+						__( 'Showing the %s most recent.', 'dantian-course-cadence' ),
+						number_format_i18n( self::FAILED_EMAILS_SHOWN )
+					)
+				)
+			);
+		}
+		echo '<div class="dcc-table-scroll" role="region" aria-label="' . esc_attr__( 'Failed emails table, scrollable', 'dantian-course-cadence' ) . '" tabindex="0">';
+		echo '<table class="widefat striped"><thead><tr>';
+		foreach (
+			[
+				__( 'Person', 'dantian-course-cadence' ),
+				CourseHelper::labels()['singular'],
+				__( 'Week', 'dantian-course-cadence' ),
+				__( 'Reason', 'dantian-course-cadence' ),
+				__( 'Automatic retries', 'dantian-course-cadence' ),
+				__( 'First tried', 'dantian-course-cadence' ),
+			] as $heading
+		) {
+			echo '<th scope="col">' . esc_html( $heading ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $rows as $row ) {
+			$course_id = (int) $row['course_id'];
+			$tried     = min( $max, (int) $row['retry_count'] );
+			$when      = DateHelper::format_utc_for_display( $row['first_tried'] );
+			printf(
+				'<tr><th scope="row">%s</th><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+				esc_html( $users[ (int) $row['user_id'] ]->display_name ?? __( 'Deleted user', 'dantian-course-cadence' ) ),
+				esc_html( $titles[ $course_id ] ?? CourseHelper::unlisted_name( $course_id ) ),
+				esc_html( number_format_i18n( (int) $row['week_number'] ) ),
+				esc_html( self::failure_text( (string) $row['last_error'] ) ),
+				esc_html(
+					$tried >= $max
+						? __( 'None left', 'dantian-course-cadence' )
+						/* translators: 1: retries used, 2: retries allowed */
+						: sprintf( __( 'Waiting for the next try (%1$s of %2$s used)', 'dantian-course-cadence' ), number_format_i18n( $tried ), number_format_i18n( $max ) )
+				),
+				esc_html( '' !== $when ? $when : '—' )
+			);
+		}
+		echo '</tbody></table></div></div>';
+	}
+
+	/**
+	 * The stored reason as an administrator reads it: the plugin's own notes as sentences, the mail
+	 * system's message as it came.
+	 *
+	 * @param string $stored The row's `last_error`.
+	 * @return string Plain text.
+	 */
+	private static function failure_text( string $stored ): string {
+		$stored = trim( $stored );
+		$notes  = [
+			'No prompts for week'       => __( 'The week no longer has guidance to send.', 'dantian-course-cadence' ),
+			'Skipped: dispatch paused'  => __( 'Emails are paused for the timeline.', 'dantian-course-cadence' ),
+			'Skipped: no course source' => __( 'The plugin that manages the courses was not active.', 'dantian-course-cadence' ),
+		];
+		if ( isset( $notes[ $stored ] ) ) {
+			return $notes[ $stored ];
+		}
+		return '' === $stored || preg_match( '/^(Retry )?wp_mail returned false/', $stored )
+			? __( 'The mail system gave no reason.', 'dantian-course-cadence' )
+			: $stored;
+	}
+
+	/**
+	 * "Send this week's trainer guidance now" (D-13): one trainer of one running course, for a
+	 * same-day session swap the daily pass would reach only tomorrow. Shown only with Training
+	 * Hub's allocation and a mode that narrows trainers (D-17). The picker lists each course with
+	 * an active timeline and its trainers; the handler re-checks the pair.
+	 *
+	 * @param array $courses Lightweight course objects.
+	 */
+	private function render_session_plan_section( array $courses ): void {
+		if ( ! SessionAllocation::is_available() || SessionAllocation::MODE_ALL_WEEKS === SessionAllocation::mode() ) {
+			return;
+		}
+		$labels  = CourseHelper::labels();
+		$active  = ( new TimelineService() )->get_active_timelines_for_courses( array_map( static fn( $course ) => (int) $course->ID, $courses ) );
+		$service = new EmailService();
+		$groups  = '';
+		foreach ( $courses as $course ) {
+			if ( ! isset( $active[ (int) $course->ID ] ) ) {
+				continue;
+			}
+			$options = '';
+			foreach ( $service->get_users_for_course( (int) $course->ID, 'trainer' ) as $trainer_id ) {
+				$user = get_userdata( (int) $trainer_id );
+				if ( ! $user ) {
+					continue;
+				}
+				// A closed select shows only the option's own text, not its optgroup label, so the
+				// course is named here too: a trainer of two courses must not read the same in both.
+				$options .= sprintf(
+					'<option value="%1$d:%2$d">%3$s</option>',
+					(int) $course->ID,
+					(int) $trainer_id,
+					esc_html(
+						sprintf(
+							/* translators: 1: trainer display name, 2: course or class title */
+							__( '%1$s — %2$s', 'dantian-course-cadence' ),
+							$user->display_name,
+							$course->post_title
+						)
+					)
+				);
+			}
+			if ( '' !== $options ) {
+				$groups .= sprintf( '<optgroup label="%1$s">%2$s</optgroup>', esc_attr( $course->post_title ), $options );
+			}
+		}
+		?>
+		<div class="dcc-settings-panel">
+			<h2 id="dcc-session-plan-heading"><?php esc_html_e( 'Send one trainer this week\'s guidance', 'dantian-course-cadence' ); ?></h2>
+			<p class="description" id="dcc-session-plan-help">
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: %s: the entity noun, e.g. "class" or "course" */
+						__( 'For a same-day change to who runs a tutorial or clinic: sends the chosen trainer this week\'s trainer guidance for the %s now, whether or not they are allocated to a session. A trainer who has unsubscribed from the weekly trainer guidance is not sent it, and a trainer who already has it is not sent it again. A trainer allocated later in the week also receives it automatically on the next daily check.', 'dantian-course-cadence' ),
+						$labels['noun'] ?? ''
+					)
+				);
+				?>
+			</p>
+			<?php if ( '' === $groups ) : ?>
+				<p><?php echo esc_html( sprintf( /* translators: %s: the entity noun, e.g. "class" or "course" */ __( 'No running %s has a trainer.', 'dantian-course-cadence' ), $labels['noun'] ?? '' ) ); ?></p>
+			<?php else : ?>
+				<p>
+					<label for="dcc-session-plan-pick" style="display:block;font-weight:600;margin-bottom:5px;"><?php esc_html_e( 'Trainer', 'dantian-course-cadence' ); ?></label>
+					<select id="dcc-session-plan-pick" aria-describedby="dcc-session-plan-help">
+						<?php echo $groups; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- every part is escaped where it is built above. ?>
+					</select>
+				</p>
+				<p>
+					<button type="button" id="dcc-send-session-plan" class="button dcc-inline-icon-btn"
+						data-nonce="<?php echo esc_attr( wp_create_nonce( DispatchAjaxHandler::SESSION_PLAN_ACTION ) ); ?>"
+						data-ajaxurl="<?php echo esc_attr( admin_url( 'admin-ajax.php' ) ); ?>">
+						<span class="dashicons dashicons-email-alt" aria-hidden="true"></span>
+						<?php esc_html_e( 'Send now', 'dantian-course-cadence' ); ?>
+					</button>
+				</p>
+				<div id="dcc-session-plan-result" style="display:none;margin-block-start:10px;"></div>
+			<?php endif; ?>
+		</div>
+		<?php
 	}
 
 	/**
@@ -443,6 +639,13 @@ final class EmailDashboardPage {
 		$failed_count = (int) $global['failed'];
 		$this->render_card( __( 'Guidance items failed', 'dantian-course-cadence' ), $failed_count, $failed_count > 0 ? 'error' : 'success' );
 		echo '</div>';
+		if ( ! $read_only && (int) ( $global_all['failed'] ?? 0 ) > 0 ) {
+			printf(
+				'<p><a href="%s">%s</a></p>',
+				esc_url( admin_url( 'admin.php?page=dantian-course-cadence-emails#dcc-failed-emails' ) ),
+				esc_html__( 'See which emails failed', 'dantian-course-cadence' )
+			);
+		}
 		echo '</div>'; // .dcc-settings-panel (filter + KPI)
 
 		if ( empty( $courses ) ) {
@@ -524,8 +727,8 @@ final class EmailDashboardPage {
 	/**
 	 * Renders the weekly dispatch status and manual trigger section.
 	 *
-	 * Shows the current cron schedule, rate-limit transient state, and a
-	 * "Trigger weekly dispatch now" button that bypasses the transient.
+	 * Shows the current cron schedule, the dispatch cooldown, and a
+	 * "Trigger weekly dispatch now" button that bypasses the cooldown.
 	 *
 	 * @since 1.0.0
 	 * @param string $blocked_by Id of the notice saying why nothing can be sent, or '' when a send can go ahead.
@@ -535,7 +738,7 @@ final class EmailDashboardPage {
 	private function render_dispatch_section( string $blocked_by = '', bool $read_only = false ): void {
 		$nonce          = wp_create_nonce( 'dhcc_trigger_dispatch' );
 		$next_scheduled = wp_next_scheduled( 'dantian_course_cadence_weekly_guidance_dispatch' );
-		$rate_transient = get_transient( 'dhcc_last_email_dispatch' );
+		$served_at      = EmailService::slot_served_at();
 		// 2E-003: the confirmation names what a run now would send. With a notice saying nothing can
 		// be sent the trigger is disabled and the dialog never opens, so the plan is not computed.
 		$confirm_html = '' === $blocked_by && ! $read_only ? $this->dispatch_confirm_html() : '';
@@ -549,21 +752,26 @@ final class EmailDashboardPage {
 				wp_date( get_option( 'time_format' ), $next_scheduled ),
 				wp_timezone()->getName()
 			);
+			// An overdue event keeps its past time until WP-Cron starts it: never "next".
+			if ( $next_scheduled <= time() ) {
+				$next_label = sprintf(
+					/* translators: %s: date, time and timezone the run was due */
+					__( 'Due since %s. It starts the next time WordPress runs its scheduled tasks.', 'dantian-course-cadence' ),
+					$next_label
+				);
+			}
 		} else {
 			$next_label = __( 'Not scheduled — reactivate the plugin to re-register the cron event.', 'dantian-course-cadence' );
 		}
 
-		// Rate-limit transient state.
-		if ( $rate_transient ) {
-			// The stored value is a Unix timestamp of when it was set.
-			$set_ago         = human_time_diff( (int) $rate_transient );
-			$expires         = (int) $rate_transient + 23 * HOUR_IN_SECONDS;
+		// The cooldown, by the rule the scheduled run itself uses.
+		if ( $served_at > 0 ) {
 			$transient_label = sprintf(
-				/* translators: 1: date in the site's date format, 2: time in the site's time format, 3: how long ago the cooldown was set */
-				__( 'Active until %1$s at %2$s (set %3$s ago). The scheduled run will not send before then; "Trigger weekly dispatch now" ignores this.', 'dantian-course-cadence' ),
-				wp_date( get_option( 'date_format' ), $expires ),
-				wp_date( get_option( 'time_format' ), $expires ),
-				$set_ago
+				/* translators: 1: date in the site's date format, 2: time in the site's time format, 3: how long ago the run started */
+				__( 'Active: this week\'s dispatch ran on %1$s at %2$s (%3$s ago), so a repeat of the same scheduled run sends nothing. The next scheduled run is not affected, and "Trigger weekly dispatch now" ignores this.', 'dantian-course-cadence' ),
+				wp_date( get_option( 'date_format' ), $served_at ),
+				wp_date( get_option( 'time_format' ), $served_at ),
+				human_time_diff( $served_at )
 			);
 			// An active cooldown is neutral status, not an error: inherit the text colour.
 			$transient_style = '';
@@ -654,14 +862,15 @@ final class EmailDashboardPage {
 	 * Built from DispatchAlertService::dispatch_plan() at the current site time, the same rule the
 	 * preview email applies at the next dispatch, so the two cannot drift. It names each class and
 	 * its week (a rolling class has no shared week), lists the classes held for a break or paused,
-	 * and says that students already emailed this week are skipped. It does not count recipients:
-	 * that would mean replaying the dedup loop, and the class and week answer what the admin needs.
+	 * and says that students already emailed this week are skipped. The plan is read with delivery
+	 * (R-09), so a class whose recipients all have the week, or that has nobody to receive it, is
+	 * named as such and not as sending.
 	 * The entity word comes only from the class names, so the copy holds for every provider (D0030).
 	 *
 	 * @return string HTML, already escaped.
 	 */
 	private function dispatch_confirm_html(): string {
-		$plan = ( new DispatchAlertService() )->dispatch_plan( current_time( 'mysql' ) );
+		$plan = ( new DispatchAlertService() )->dispatch_plan( current_time( 'mysql' ), true );
 
 		$items = '';
 		foreach ( $plan['sends'] as $row ) {
@@ -675,12 +884,13 @@ final class EmailDashboardPage {
 			) . '</li>';
 		}
 		foreach ( $plan['rolling'] as $row ) {
-			$items .= '<li>' . esc_html(
-				sprintf(
+			$trainers = DispatchAlertService::rolling_trainers_label( $row );
+			$items   .= '<li>' . esc_html(
+				'' === $trainers
 					/* translators: %s: class or course name */
-					__( '%s: each student gets their own week', 'dantian-course-cadence' ),
-					$row['title']
-				)
+					? sprintf( __( '%s: each student gets their own week', 'dantian-course-cadence' ), $row['title'] )
+					/* translators: 1: class or course name, 2: e.g. "week 2 goes to 3 trainers" */
+					: sprintf( __( '%1$s: each student gets their own week; %2$s', 'dantian-course-cadence' ), $row['title'], $trainers )
 			) . '</li>';
 		}
 
@@ -693,9 +903,13 @@ final class EmailDashboardPage {
 
 		$held = [
 			/* translators: %s: list of class or course names */
-			'break'  => __( 'Held for a scheduled break: %s', 'dantian-course-cadence' ),
+			'break'         => __( 'Held for a scheduled break: %s', 'dantian-course-cadence' ),
 			/* translators: %s: list of class or course names */
-			'paused' => __( 'Email dispatch paused: %s', 'dantian-course-cadence' ),
+			'paused'        => __( 'Email dispatch paused: %s', 'dantian-course-cadence' ),
+			/* translators: %s: list of class or course names */
+			'up_to_date'    => __( 'Already sent: %s', 'dantian-course-cadence' ),
+			/* translators: %s: list of class or course names */
+			'no_recipients' => __( 'Nobody to receive it: %s', 'dantian-course-cadence' ),
 		];
 		foreach ( $held as $status => $format ) {
 			if ( empty( $plan[ $status ] ) ) {
@@ -705,7 +919,7 @@ final class EmailDashboardPage {
 			$html .= '<p class="dcc-dispatch-confirm-note">' . esc_html( sprintf( $format, wp_sprintf( '%l', $names ) ) ) . '</p>';
 		}
 
-		return $html . '<p class="dcc-dispatch-confirm-note">' . esc_html__( "Students who already received this week's email are skipped.", 'dantian-course-cadence' ) . '</p>';
+		return $html . '<p class="dcc-dispatch-confirm-note">' . esc_html__( "Students and trainers who already received this week's prompts are skipped.", 'dantian-course-cadence' ) . '</p>';
 	}
 
 	/**
@@ -739,10 +953,13 @@ final class EmailDashboardPage {
 			'studentNonce' => wp_create_nonce( 'dhcc_admin' ),
 			'catchupNonce' => wp_create_nonce( 'dhcc_manual_catchup' ),
 			'i18n'         => [
-				'selectStudent'     => __( 'Select a student…', 'dantian-course-cadence' ),
-				// R-04: the list holds only students who still receive this course's emails, so an empty
-				// one does not mean nobody is enrolled (the `no_students` label's claim).
-				'noStudents'        => __( 'No enrolled students are subscribed to guidance emails.', 'dantian-course-cadence' ),
+				'selectStudent'     => __( 'Select a student', 'dantian-course-cadence' ),
+				// R-04: the list holds every enrolled student, so an empty one means nobody is enrolled.
+				'noStudents'        => $labels['no_students'],
+				// Where to enrol them: the LMS, or the Classes screen when this plugin manages the classes.
+				'enrolHelp'         => $labels['enrol_help'] ?? '',
+				/* translators: %s: student name, in a list of students */
+				'optedOutStudent'   => __( '%s (opted out of emails)', 'dantian-course-cadence' ),
 				'loadError'         => __( 'Failed to load students. Please try again.', 'dantian-course-cadence' ),
 				'sending'           => __( 'Sending…', 'dantian-course-cadence' ),
 				'sendLabel'         => __( 'Send catch-up', 'dantian-course-cadence' ),
@@ -810,7 +1027,7 @@ final class EmailDashboardPage {
 					</h2>
 					<button type="button" id="dcc-catchup-modal-close" class="dcc-modal-close"
 						aria-label="<?php esc_attr_e( 'Close dialog', 'dantian-course-cadence' ); ?>">
-						<span aria-hidden="true">&#x2715;</span>
+						<span aria-hidden="true">&times;</span>
 					</button>
 				</div>
 

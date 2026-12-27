@@ -71,6 +71,16 @@ final class WeekLabel {
 	}
 
 	/**
+	 * What a class-level view says instead of a week for a Rolling timeline, whose students are each
+	 * in a week of their own. Unescaped: escape it at output.
+	 *
+	 * @return string Label.
+	 */
+	public static function varies_by_student(): string {
+		return __( 'Weeks vary by student', 'dantian-course-cadence' );
+	}
+
+	/**
 	 * Where the student is in the class, as a sentence fragment.
 	 *
 	 * A Fixed timeline has a length, so it reads "Week 2 of 17". A Rolling timeline is open-ended

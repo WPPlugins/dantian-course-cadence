@@ -11,7 +11,18 @@
  * permission_callback stays the enforcement point; nothing here is a security check.
  */
 import { readModuleData } from '../core/config.js';
+import { isExpiredRestNonce } from '../utils/api.js';
 import { announce, ensureLiveRegions, isVisible } from '../utils/dom.js';
+
+/**
+ * What to say when a page was left open past its session.
+ *
+ * @param {*}      body Parsed REST answer.
+ * @param {Object} d    Module data.
+ * @return {string} The session-expired sentence, or '' for any other answer.
+ */
+const expiredMessage = (body, d) =>
+	isExpiredRestNonce(body) ? d.sessionExpired || '' : '';
 
 /**
  * Whether a class option belongs under a year (R-01). One rule with the server's
@@ -235,6 +246,25 @@ function initCatchupActions() {
 		const heading = panel.querySelector('[data-dcc-count="heading"]');
 		if (heading && 'string' === typeof counts.heading) {
 			heading.textContent = counts.heading;
+		}
+
+		// S-19: each class line follows too. A class missing from the answer has nobody behind now.
+		if (counts.courses && 'object' === typeof counts.courses) {
+			panel.querySelectorAll('.dcc-pending-course').forEach(function (block) {
+				const texts = counts.courses[block.dataset.dccCourseId];
+				const title = block.querySelector('.dcc-pending-course__title');
+				const summary = block.querySelector('.dcc-pending-course__detail summary');
+				const review = block.querySelector('.dcc-pending-course__summary a');
+				if (title) {
+					title.textContent = texts ? texts.line : (block.dataset.dccClear || '');
+				}
+				if (summary) {
+					summary.textContent = texts ? texts.listed : (i18n.listedPlain || summary.textContent);
+				}
+				if (review) {
+					review.hidden = !texts;
+				}
+			});
 		}
 
 		const kpi = document.querySelector('[data-dcc-kpi="catchup"]');
@@ -520,6 +550,11 @@ function initCatchupActions() {
 				requestJSON(`${d.restRoot}pending-catchups/${courseId}/jobs/${jobId}${scopeQuery}`, { method: 'GET' })
 					.then(function (res) {
 						const job = res.body;
+						// Every later poll would be refused too, and the send goes on without this page.
+						if (isExpiredRestNonce(job)) {
+							fail(i18n.sendExpired);
+							return;
+						}
 						if (!res.ok || !isRecord(job) || job.job_id !== jobId || 'string' !== typeof job.status) {
 							failedPoll(res.status);
 							return;
@@ -555,6 +590,11 @@ function initCatchupActions() {
 			body: JSON.stringify({ students: [{ user_id: userId, weeks }] }),
 		})
 			.then(function (res) {
+				const expired = expiredMessage(res.body, d);
+				if (expired) {
+					fail(expired);
+					return;
+				}
 				if (undo) {
 					if (res.ok && isRecord(res.body) && dismissedActions.has(row)) {
 						restored(res.body.counts);
@@ -591,10 +631,209 @@ function initCatchupActions() {
 	});
 }
 
+/**
+ * The session flags panel (1.1.0, S2): Move to the session's week, Keep the prompt's week, or
+ * Unlink. Each posts to the administrator-only session-link routes; the result is announced and
+ * the row's buttons are removed once the prompt has left the list.
+ */
+function initSessionFlagActions() {
+	const panel = document.getElementById('dcc-session-flags');
+	if (!panel) {
+		return;
+	}
+	const d = readModuleData('dhcc-cross-course-dashboard');
+	const i18n = d.sessionFlags || {};
+	if (!d.restRoot || !d.restNonce) {
+		return;
+	}
+	ensureLiveRegions();
+	panel.querySelectorAll('.dcc-session-flags__actions').forEach(function (p) {
+		p.hidden = false;
+	});
+
+	panel.addEventListener('click', function (event) {
+		const button = event.target.closest('[data-dcc-session-flag]');
+		if (!button || button.getAttribute('aria-disabled') === 'true') {
+			return;
+		}
+		const item = button.closest('[data-dcc-prompt-id]');
+		const promptId = parseInt(item?.dataset.dccPromptId || '', 10);
+		const choice = button.dataset.dccSessionFlag;
+		if (
+			!item ||
+			!Number.isInteger(promptId) ||
+			promptId < 1 ||
+			!['follow', 'keep', 'unlink'].includes(choice)
+		) {
+			return;
+		}
+		const buttons = Array.from(
+			item.querySelectorAll('[data-dcc-session-flag]')
+		);
+		const status = item.querySelector('.dcc-session-flags__status');
+		const report = function (message, politeness) {
+			if (status) {
+				status.textContent = message;
+			}
+			announce(message, politeness);
+		};
+		const base = d.restRoot + 'prompts/' + promptId + '/session-link';
+		// D-26/D-31: Move can also send it again in the session's later week.
+		const resendBox = item.querySelector('[data-dcc-session-resend]');
+		const resend = choice === 'follow' && !!resendBox && resendBox.checked;
+
+		setBusy(buttons, true);
+		if (resendBox) {
+			resendBox.disabled = true;
+		}
+		report(i18n.working || '', 'polite');
+		fetch(choice === 'unlink' ? base : base + '/' + choice, {
+			method: choice === 'unlink' ? 'DELETE' : 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': d.restNonce,
+			},
+			body: choice === 'follow' ? JSON.stringify({ resend }) : undefined,
+		})
+			.then(function (response) {
+				return response
+					.json()
+					.catch(function () {
+						return null;
+					})
+					.then(function (body) {
+						return { ok: response.ok, body };
+					});
+			})
+			.then(function (res) {
+				const message =
+					expiredMessage(res.body, d) ||
+					(res.body && typeof res.body.message === 'string'
+						? res.body.message
+						: '');
+				if (!res.ok) {
+					setBusy(buttons, false);
+					if (resendBox) {
+						resendBox.disabled = false;
+					}
+					report(message || i18n.error || '', 'assertive');
+					return;
+				}
+				buttons.forEach(function (b) {
+					b.remove();
+				});
+				resendBox?.closest('.dcc-resend-choice')?.remove();
+				report(
+					choice === 'unlink' ? i18n.unlinked || '' : message,
+					'polite'
+				);
+				panel.focus();
+			})
+			.catch(function () {
+				setBusy(buttons, false);
+				if (resendBox) {
+					resendBox.disabled = false;
+				}
+				report(i18n.networkError || '', 'assertive');
+			});
+	});
+}
+
+/**
+ * Send now / Dismiss for prompts moved into a week already sent (1.1.0, D-35s). The routes are
+ * SendNowRestController's, administrator-only; their permission_callback is the enforcement point.
+ * The buttons are rendered hidden and shown here, so without the script (or the REST credentials)
+ * no inert control is left on the page.
+ */
+function initSendNowActions() {
+	const panel = document.getElementById('dcc-send-now');
+	if (!panel) {
+		return;
+	}
+	const d = readModuleData('dhcc-cross-course-dashboard');
+	const i18n = d.sendNow || {};
+	if (!d.restRoot || !d.restNonce) {
+		return;
+	}
+	ensureLiveRegions();
+	panel.querySelectorAll('.dcc-send-now__actions').forEach(function (p) {
+		p.hidden = false;
+	});
+
+	panel.addEventListener('click', function (event) {
+		const button = event.target.closest('[data-dcc-send-now]');
+		if (!button || button.getAttribute('aria-disabled') === 'true') {
+			return;
+		}
+		const item = button.closest('[data-dcc-prompt-id]');
+		const promptId = parseInt(item?.dataset.dccPromptId || '', 10);
+		if (!item || !Number.isInteger(promptId) || promptId < 1) {
+			return;
+		}
+		const action = button.dataset.dccSendNow;
+		const buttons = Array.from(item.querySelectorAll('[data-dcc-send-now]'));
+		const status = item.querySelector('.dcc-send-now__status');
+		const report = function (message, politeness) {
+			if (status) {
+				status.textContent = message;
+			}
+			announce(message, politeness);
+		};
+
+		setBusy(buttons, true);
+		report(i18n.working || '', 'polite');
+		fetch(d.restRoot + 'send-now/' + promptId, {
+			method: action === 'send' ? 'POST' : 'DELETE',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': d.restNonce,
+			},
+		})
+			.then(function (response) {
+				return response
+					.json()
+					.catch(function () {
+						return null;
+					})
+					.then(function (body) {
+						return { ok: response.ok, body };
+					});
+			})
+			.then(function (res) {
+				const message =
+					expiredMessage(res.body, d) ||
+					(res.body && typeof res.body.message === 'string'
+						? res.body.message
+						: '');
+				if (!res.ok) {
+					setBusy(buttons, false);
+					report(message || i18n.error || '', 'assertive');
+					return;
+				}
+				// Done: the item has left the list. Keep the outcome on screen, drop the
+				// buttons, and move focus to the panel so it is not lost with them.
+				buttons.forEach(function (b) {
+					b.remove();
+				});
+				report(
+					action === 'send' ? message : i18n.dismissed || '',
+					'polite'
+				);
+				panel.focus();
+			})
+			.catch(function () {
+				setBusy(buttons, false);
+				report(i18n.networkError || '', 'assertive');
+			});
+	});
+}
+
 /** Wire up the dashboard controls. */
 function init() {
 	initFilter();
 	initCatchupActions();
+	initSendNowActions();
+	initSessionFlagActions();
 }
 
 // Deferred modules normally run before DOMContentLoaded, but a late or dynamic

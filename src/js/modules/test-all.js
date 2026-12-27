@@ -128,7 +128,7 @@ export const initTestAll = () => {
 							label: email ? `${name} (${email})` : name,
 						};
 					}),
-					__('Select a student…', 'dantian-course-cadence')
+					__('Select a student', 'dantian-course-cadence')
 				);
 				announce(
 					sprintf(
@@ -145,7 +145,7 @@ export const initTestAll = () => {
 			} else {
 				// A visible empty state, not only text for screen readers.
 				const emptyText = __(
-					'No students found.',
+					'No enrolled students are subscribed to guidance emails.',
 					'dantian-course-cadence'
 				);
 				fillSelect(studentSelect, [], emptyText);

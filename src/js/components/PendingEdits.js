@@ -1,8 +1,8 @@
 /**
  * Pending Edits Summary Component
  *
- * Shows a brief pending-edit count with a link to the dedicated
- * Pending Suggestions admin page (v1.1.0).
+ * One line under the screen's title: how many edits wait for review, with a link
+ * to the Pending Suggestions page. Nothing when none wait (UX-25).
  *
  * @module components/PendingEdits
  */
@@ -44,40 +44,23 @@ export const PendingEdits = ({ fetchJSON }) => {
 	}
 
 	return createElement(
-		'div',
-		{ className: 'dcc-card' },
-		createElement(
-			'div',
-			{ className: 'dcc-card-header' },
-			createElement(
-				'h2',
-				null,
-				__('Pending Edit Suggestions', 'dantian-course-cadence')
-			)
+		'p',
+		{ className: 'dcc-admin-header__pending' },
+		sprintf(
+			/* translators: %d: number of edits suggested by trainers that wait for review */
+			_n(
+				'%d pending edit suggestion',
+				'%d pending edit suggestions',
+				count,
+				'dantian-course-cadence'
+			),
+			count
 		),
+		' — ',
 		createElement(
-			'div',
-			{ className: 'dcc-card-body' },
-			createElement(
-				'p',
-				null,
-				sprintf(
-					/* translators: %d: number of pending suggestions */
-					_n(
-						'%d pending suggestion',
-						'%d pending suggestions',
-						count,
-						'dantian-course-cadence'
-					),
-					count
-				),
-				' — ',
-				createElement(
-					'a',
-					{ href: pendingPageUrl },
-					__('Review now', 'dantian-course-cadence')
-				)
-			)
+			'a',
+			{ href: pendingPageUrl },
+			__('Review now', 'dantian-course-cadence')
 		)
 	);
 };

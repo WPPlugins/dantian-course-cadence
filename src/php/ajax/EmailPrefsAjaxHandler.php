@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/AjaxSecurity.php';
 require_once DHCC_PLUGIN_DIR . '/src/php/helpers/EmailPrefsLink.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/helpers/CourseHelper.php';
+require_once DHCC_PLUGIN_DIR . '/src/php/services/SessionAllocation.php';
 
 /**
  * Class EmailPrefsAjaxHandler
@@ -73,11 +75,127 @@ final class EmailPrefsAjaxHandler {
 	public const TRAINER_ACTION = 'dhcc_update_trainer_email_prefs';
 
 	/**
+	 * AJAX action a trainer's per-course session choice sends (D-09).
+	 */
+	public const TRAINER_COURSE_MODE_ACTION = 'dhcc_update_trainer_course_mode';
+
+	/**
+	 * User option (per site, like the trainer opt-out) holding a trainer's per-course choice under
+	 * the `trainer_choice` mode (D-09): a JSON object course_ref → 'mine'. A course that is absent
+	 * is on all weeks.
+	 */
+	public const TRAINER_COURSE_MODE_KEY = 'dhcc_trainer_course_mode';
+
+	/**
+	 * Per-course choice: every week's trainer guidance (the default).
+	 */
+	public const COURSE_MODE_ALL = 'all';
+
+	/**
+	 * Per-course choice: only the weeks the trainer runs a tutorial or clinic.
+	 */
+	public const COURSE_MODE_MINE = 'mine';
+
+	/**
 	 * Register AJAX hooks.
 	 */
 	public function register_hooks(): void {
 		add_action( 'wp_ajax_' . self::ACTION, [ $this, 'handle_update' ] );
 		add_action( 'wp_ajax_' . self::TRAINER_ACTION, [ $this, 'handle_trainer_update' ] );
+		add_action( 'wp_ajax_' . self::TRAINER_COURSE_MODE_ACTION, [ $this, 'handle_trainer_course_mode_update' ] );
+	}
+
+	/**
+	 * Handle the AJAX request to set a trainer's per-course session choice (D-09).
+	 *
+	 * The nonce is the preferences page's; the write applies only to the current user's own meta;
+	 * and the course must be one the user currently teaches (BOLA), else 403. Refused when the
+	 * page does not offer the choice (no Training Hub allocation, or a site mode other than
+	 * `trainer_choice`), where it has no meaning (D-09, D-17).
+	 */
+	public function handle_trainer_course_mode_update(): void {
+		check_ajax_referer( 'dhcc_email_prefs', 'nonce' );
+		AjaxSecurity::require_logged_in();
+
+		$user_id   = get_current_user_id();
+		$course_id = isset( $_POST['course_id'] ) ? absint( wp_unslash( $_POST['course_id'] ) ) : 0;
+		$mode      = isset( $_POST['mode'] ) ? sanitize_key( wp_unslash( $_POST['mode'] ) ) : '';
+
+		if ( ! $course_id || ! in_array( $mode, [ self::COURSE_MODE_ALL, self::COURSE_MODE_MINE ], true ) || ! SessionAllocation::offers_trainer_choice() ) {
+			wp_send_json_error( [ 'message' => __( 'This request could not be read. Reload the page and try again.', 'dantian-course-cadence' ) ], 400 );
+		}
+
+		$taught = array_map( static fn( array $c ): int => (int) $c['id'], CourseHelper::instructor_courses_for( $user_id ) );
+		if ( ! in_array( $course_id, $taught, true ) ) {
+			wp_send_json_error( [ 'message' => __( 'You can only choose for what you teach.', 'dantian-course-cadence' ) ], 403 );
+		}
+
+		$mine = self::get_trainer_own_session_courses( $user_id );
+		$mine = self::COURSE_MODE_MINE === $mode ? array_merge( $mine, [ $course_id ] ) : array_diff( $mine, [ $course_id ] );
+		self::set_trainer_own_session_courses( $user_id, $mine );
+
+		wp_send_json_success(
+			[
+				'message' => self::COURSE_MODE_MINE === $mode
+					? __( 'You will receive the session plan only in the weeks you run a session. Notices for the whole class still arrive.', 'dantian-course-cadence' )
+					: __( 'You will receive every week.', 'dantian-course-cadence' ),
+				'mode'    => $mode,
+			]
+		);
+	}
+
+	/**
+	 * The courses a trainer set to "only my sessions" on this site (D-09).
+	 *
+	 * @param int $user_id User ID.
+	 * @return int[] Course refs.
+	 */
+	public static function get_trainer_own_session_courses( int $user_id ): array {
+		$raw = get_user_option( self::TRAINER_COURSE_MODE_KEY, $user_id );
+		if ( is_string( $raw ) && '' !== $raw ) {
+			$raw = json_decode( $raw, true );
+		}
+		if ( ! is_array( $raw ) ) {
+			return [];
+		}
+		$mine = [];
+		foreach ( $raw as $course_ref => $mode ) {
+			if ( self::COURSE_MODE_MINE === $mode && absint( $course_ref ) > 0 ) {
+				$mine[] = absint( $course_ref );
+			}
+		}
+		return $mine;
+	}
+
+	/**
+	 * Store the courses a trainer set to "only my sessions" on this site. The only writer: the
+	 * AJAX choice and the no-JS form both save through it. An empty set deletes the option, so a
+	 * trainer on all weeks everywhere stores nothing.
+	 *
+	 * @param int   $user_id     User ID.
+	 * @param int[] $course_refs Courses on "only my sessions".
+	 */
+	public static function set_trainer_own_session_courses( int $user_id, array $course_refs ): void {
+		$course_refs = array_values( array_unique( array_filter( array_map( 'absint', $course_refs ) ) ) );
+		if ( empty( $course_refs ) ) {
+			delete_user_option( $user_id, self::TRAINER_COURSE_MODE_KEY );
+			return;
+		}
+		$map = [];
+		foreach ( $course_refs as $course_ref ) {
+			$map[ (string) $course_ref ] = self::COURSE_MODE_MINE;
+		}
+		update_user_option( $user_id, self::TRAINER_COURSE_MODE_KEY, wp_json_encode( $map ) );
+	}
+
+	/**
+	 * Whether a trainer set a course to "only my sessions" (D-09).
+	 *
+	 * @param int $user_id    User ID.
+	 * @param int $course_ref Course ref.
+	 */
+	public static function wants_own_sessions_only( int $user_id, int $course_ref ): bool {
+		return in_array( $course_ref, self::get_trainer_own_session_courses( $user_id ), true );
 	}
 
 	/**
@@ -92,7 +210,7 @@ final class EmailPrefsAjaxHandler {
 		$opted_in  = isset( $_POST['opted_in'] ) && 'true' === sanitize_text_field( wp_unslash( $_POST['opted_in'] ) );
 
 		if ( ! $course_id ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid request.', 'dantian-course-cadence' ) ], 400 );
+			wp_send_json_error( [ 'message' => __( 'This request could not be read. Reload the page and try again.', 'dantian-course-cadence' ) ], 400 );
 		}
 
 		$provider = Providers\LmsProviderRegistry::active();
@@ -134,12 +252,11 @@ final class EmailPrefsAjaxHandler {
 		$opted_in = isset( $_POST['opted_in'] ) && 'true' === sanitize_text_field( wp_unslash( $_POST['opted_in'] ) );
 
 		if ( ! in_array( $category, self::TRAINER_CATEGORIES, true ) ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid request.', 'dantian-course-cadence' ) ], 400 );
+			wp_send_json_error( [ 'message' => __( 'This request could not be read. Reload the page and try again.', 'dantian-course-cadence' ) ], 400 );
 		}
 
 		// Trainers are membership-based (D0029): a trainer of any course here may choose.
-		$provider = Providers\LmsProviderRegistry::active();
-		if ( ! $provider || ! $provider->is_user_instructor_account( $user_id ) ) {
+		if ( ! CourseHelper::is_trainer( $user_id ) ) {
 			wp_send_json_error( [ 'message' => __( 'Only trainers can change trainer email preferences.', 'dantian-course-cadence' ) ], 403 );
 		}
 

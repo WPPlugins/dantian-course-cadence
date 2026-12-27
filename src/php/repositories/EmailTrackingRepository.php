@@ -213,7 +213,7 @@ final class EmailTrackingRepository {
 			$wpdb->prepare(
 				"INSERT INTO %i ( course_id, timeline_id, week_number, user_id, prompt_id, sent_at, status, kind )
 				VALUES ( %d, %d, %d, %d, %d, %s, 'sent', %s )
-				ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID( id ), status = 'sent', sent_at = VALUES( sent_at ), last_error = NULL, kind = VALUES( kind )",
+				ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID( id ), status = 'sent', sent_at = VALUES( sent_at ), last_error = NULL, kind = VALUES( kind ), week_number = VALUES( week_number )",
 				$this->table_name,
 				$normalized['course_id'],
 				$normalized['timeline_id'],
@@ -285,7 +285,7 @@ final class EmailTrackingRepository {
 				$wpdb->prepare(
 					"INSERT INTO %i ( course_id, timeline_id, week_number, user_id, prompt_id, sent_at, status, kind )
 					VALUES $tuples
-					ON DUPLICATE KEY UPDATE status = 'sent', sent_at = VALUES( sent_at ), last_error = NULL, kind = VALUES( kind )",
+					ON DUPLICATE KEY UPDATE status = 'sent', sent_at = VALUES( sent_at ), last_error = NULL, kind = VALUES( kind ), week_number = VALUES( week_number )",
 					...$params
 				)
 			);
@@ -297,23 +297,24 @@ final class EmailTrackingRepository {
 	}
 
 	/**
-	 * Check if any email has actually been delivered (status 'sent') for a specific week.
+	 * Has anything of a timeline's week actually been delivered (status 'sent')?
 	 *
-	 * Failed and waived rows delivered nothing and do not count.
+	 * Per timeline, not per course: a course's other timelines (another year's run of it) sent
+	 * their own weeks, which say nothing about this one's. Failed and waived rows delivered
+	 * nothing and do not count.
 	 *
-	 * @param int $course_id Course ID.
+	 * @param int $timeline_id Timeline ID.
 	 * @param int $week_number Week number.
-	 * @return bool True if emails sent.
+	 * @return bool True if anything of the week was delivered.
 	 */
-	public function has_sent_for_week( int $course_id, int $week_number ): bool {
-		// PERFORMANCE FIX: Gracefully handle missing table (fresh installs or upgrades).
+	public function has_sent_for_timeline_week( int $timeline_id, int $week_number ): bool {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; not available via WP_Query, caching at the service layer.
 		$count = $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT COUNT(*) FROM %i WHERE course_id = %d AND week_number = %d AND status = %s',
+				'SELECT COUNT(*) FROM %i WHERE timeline_id = %d AND week_number = %d AND status = %s',
 				$this->table_name,
-				$course_id,
+				$timeline_id,
 				$week_number,
 				'sent'
 			)
@@ -328,21 +329,22 @@ final class EmailTrackingRepository {
 	}
 
 	/**
-	 * Get all week numbers that have had emails sent for a course.
+	 * The week numbers of a timeline that have had anything delivered (status 'sent').
 	 *
-	 * Returns a set (array_flip'd for O(1) isset checks).
+	 * Per timeline, as has_sent_for_timeline_week(). Returns a set (array_flip'd for O(1)
+	 * isset checks).
 	 *
-	 * @param int $course_id Course ID.
+	 * @param int $timeline_id Timeline ID.
 	 * @return array<int, int> Keys are week numbers that have been sent; values are original array indices.
 	 */
-	public function get_sent_weeks_for_course( int $course_id ): array {
+	public function get_sent_weeks_for_timeline( int $timeline_id ): array {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; not available via WP_Query, caching at the service layer.
 		$rows = $wpdb->get_col(
 			$wpdb->prepare(
-				'SELECT DISTINCT week_number FROM %i WHERE course_id = %d AND status = %s',
+				'SELECT DISTINCT week_number FROM %i WHERE timeline_id = %d AND status = %s',
 				$this->table_name,
-				$course_id,
+				$timeline_id,
 				'sent'
 			)
 		);
@@ -355,6 +357,39 @@ final class EmailTrackingRepository {
 	}
 
 	/**
+	 * D-44 (1.1.0): who has been sent each week of a timeline, for the Weekly Prompts list.
+	 * One query for the whole timeline. Only `sent` rows count: failed, waived and superseded
+	 * rows delivered nothing to the reader of that list.
+	 *
+	 * @param int $timeline_id Timeline ID.
+	 * @return array<int, array<int, true>> week_number => set of user IDs with a sent row.
+	 */
+	public function get_sent_users_by_week( int $timeline_id ): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; not available via WP_Query, one read per list request.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT DISTINCT week_number, user_id FROM %i WHERE timeline_id = %d AND status = %s',
+				$this->table_name,
+				$timeline_id,
+				'sent'
+			),
+			ARRAY_A
+		);
+
+		if ( $wpdb->last_error || ! is_array( $rows ) ) {
+			return [];
+		}
+
+		$by_week = [];
+		foreach ( $rows as $row ) {
+			$by_week[ (int) $row['week_number'] ][ (int) $row['user_id'] ] = true;
+		}
+
+		return $by_week;
+	}
+
+	/**
 	 * Batch dual-read dedupe map (DB v6): which of this week's prompts has each
 	 * user already received?
 	 *
@@ -362,7 +397,8 @@ final class EmailTrackingRepository {
 	 *   1. CONTENT — a row whose prompt_id matches (prompt ids are globally
 	 *      unique, so no course/week scoping is needed).
 	 *   2. LEGACY  — a pre-v6 row (prompt_id IS NULL) for this (course, week)
-	 *      vouches only for prompts that already existed when it was sent:
+	 *      vouches only for prompts of ITS OWN timeline's week (a prompt row with
+	 *      no timeline_id is vouched by none) that already existed when it was sent:
 	 *      sent_at (UTC) >= created_at converted site-local → UTC per-timestamp
 	 *      (DST-correct — see DateHelper::site_local_to_utc()).
 	 *
@@ -378,7 +414,7 @@ final class EmailTrackingRepository {
 	 *
 	 * @param int   $course_id    Course ID (legacy-branch scope).
 	 * @param int   $week_number  Week number (legacy-branch scope).
-	 * @param array $week_prompts Prompt rows for this week (need id + created_at).
+	 * @param array $week_prompts Prompt rows for this week (need id, timeline_id + created_at).
 	 * @param int[] $user_ids     Candidate user IDs.
 	 * @return array<int, array<int, bool>> Map of user_id => set of received prompt IDs.
 	 */
@@ -407,10 +443,11 @@ final class EmailTrackingRepository {
 			$map[ (int) $row['user_id'] ][ (int) $row['prompt_id'] ] = true;
 		}
 
-		// Branch 2 — legacy fallback: each NULL row vouches per-prompt by creation time.
+		// Branch 2 — legacy fallback: each NULL row vouches per-prompt by creation time, for prompts of
+		// its own timeline only (a week number belongs to a timeline, not to the course).
 		$legacy = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT user_id, sent_at FROM %i WHERE course_id = %d AND week_number = %d AND prompt_id IS NULL AND user_id IN ( $uid_ph ) AND ( status IS NULL OR status <> %s )",
+				"SELECT user_id, timeline_id, sent_at FROM %i WHERE course_id = %d AND week_number = %d AND prompt_id IS NULL AND user_id IN ( $uid_ph ) AND ( status IS NULL OR status <> %s )",
 				...array_merge( [ $this->table_name, $course_id, $week_number ], $user_ids, [ self::STATUS_SUPERSEDED ] )
 			),
 			ARRAY_A
@@ -418,18 +455,18 @@ final class EmailTrackingRepository {
 		// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		if ( ! empty( $legacy ) ) {
-			// Convert each prompt's site-local created_at once (not per legacy row).
+			// Convert each prompt's site-local created_at once (not per legacy row), by timeline.
 			$created_utc = [];
 			foreach ( $week_prompts as $p ) {
 				$pid = (int) ( $p['id'] ?? 0 );
 				if ( $pid > 0 ) {
-					$created_utc[ $pid ] = DateHelper::site_local_to_utc( (string) ( $p['created_at'] ?? '' ) );
+					$created_utc[ (int) ( $p['timeline_id'] ?? 0 ) ][ $pid ] = DateHelper::site_local_to_utc( (string) ( $p['created_at'] ?? '' ) );
 				}
 			}
 			foreach ( (array) $legacy as $row ) {
 				$uid     = (int) $row['user_id'];
 				$sent_at = (string) $row['sent_at'];
-				foreach ( $created_utc as $pid => $created ) {
+				foreach ( $created_utc[ (int) $row['timeline_id'] ] ?? [] as $pid => $created ) {
 					if ( $sent_at >= $created ) {
 						$map[ $uid ][ $pid ] = true;
 					}
@@ -520,6 +557,57 @@ final class EmailTrackingRepository {
 				$prompt_id
 			)
 		);
+	}
+
+	/**
+	 * How many of one prompt's deliveries a re-send would change (1.1.0, D-31): its `sent`,
+	 * `failed` and pre-status (NULL) rows, the set supersede_prompt_deliveries() marks.
+	 * `waived` and already `superseded` rows are not counted.
+	 *
+	 * @param int $prompt_id Prompt ID.
+	 * @return int Rows.
+	 */
+	public function count_resendable_for_prompt( int $prompt_id ): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read; not available via WP_Query, called only on the admin move path.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM %i WHERE prompt_id = %d AND ( status IS NULL OR status IN ( 'sent', 'failed' ) )",
+				$this->table_name,
+				$prompt_id
+			)
+		);
+	}
+
+	/**
+	 * Mark one prompt's deliveries to be sent again in a later week (1.1.0, D-31).
+	 *
+	 * Its `sent` and `failed` rows (and any from before delivery statuses, whose status is NULL) become STATUS_SUPERSEDED with the new week, so the "received"
+	 * predicates stop counting them and the prompt goes out again in that week (record_sent()
+	 * then converges each row back to `sent`). A failed row is included because the retry would
+	 * otherwise still own it. `waived` rows are left alone: an operator's waiver stands.
+	 *
+	 * @param int $prompt_id   Prompt ID.
+	 * @param int $target_week The week the prompt now sits in.
+	 * @return int|false Rows changed, or false on a write error.
+	 */
+	public function supersede_prompt_deliveries( int $prompt_id, int $target_week ): int|false {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table write on the admin move path.
+		$changed = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i SET status = %s, week_number = %d WHERE prompt_id = %d AND ( status IS NULL OR status IN ( 'sent', 'failed' ) )",
+				$this->table_name,
+				self::STATUS_SUPERSEDED,
+				$target_week,
+				$prompt_id
+			)
+		);
+		if ( false === $changed ) {
+			return false;
+		}
+		self::mark_changed();
+		return (int) $changed;
 	}
 
 	/**
@@ -994,12 +1082,23 @@ final class EmailTrackingRepository {
 		// records a fresh delivery state — if a row already exists (a prior 'sent'
 		// that must not be downgraded, or a 'failed' whose retry_count the retry
 		// path owns via update_retry_status), this is a no-op that returns the existing id.
+		// One exception (1.1.0, D-31): a 'superseded' row is a delivery marked to go
+		// again, so its failed re-send is recorded as a fresh failure the retry picks up.
+		// The status assignment comes last: MySQL evaluates the SET list left to right,
+		// so the other columns still see the row's old status.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table write; not available via WP_Query.
 		$wpdb->query(
 			$wpdb->prepare(
 				'INSERT INTO %i ( course_id, timeline_id, week_number, user_id, prompt_id, sent_at, status, kind, retry_count, last_error )
 				VALUES ( %d, %d, %d, %d, %d, %s, %s, %s, %d, %s )
-				ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID( id )',
+				ON DUPLICATE KEY UPDATE
+					id = LAST_INSERT_ID( id ),
+					week_number = IF( status = %s, VALUES( week_number ), week_number ),
+					sent_at = IF( status = %s, VALUES( sent_at ), sent_at ),
+					kind = IF( status = %s, VALUES( kind ), kind ),
+					retry_count = IF( status = %s, 0, retry_count ),
+					last_error = IF( status = %s, VALUES( last_error ), last_error ),
+					status = IF( status = %s, VALUES( status ), status )',
 				$this->table_name,
 				$normalized['course_id'],
 				$normalized['timeline_id'],
@@ -1010,7 +1109,13 @@ final class EmailTrackingRepository {
 				$normalized['status'],
 				$normalized['kind'],
 				$normalized['retry_count'],
-				$normalized['last_error']
+				$normalized['last_error'],
+				self::STATUS_SUPERSEDED,
+				self::STATUS_SUPERSEDED,
+				self::STATUS_SUPERSEDED,
+				self::STATUS_SUPERSEDED,
+				self::STATUS_SUPERSEDED,
+				self::STATUS_SUPERSEDED
 			)
 		);
 		// Read the id before mark_changed() — same reason as record_sent().
@@ -1042,6 +1147,35 @@ final class EmailTrackingRepository {
 		);
 
 		return $result;
+	}
+
+	/**
+	 * The failed emails, newest first, one row per email a person did not get (M6).
+	 *
+	 * The table holds one row per prompt, so the rows of one person, course, timeline, week and kind
+	 * are one failed email, as the retry groups them (a failed catch-up keeps a row per week here,
+	 * because the reader needs to know which weeks). `retry_count` is the lowest of the group: while
+	 * any of its rows has a retry left, the retry run still owns the email.
+	 *
+	 * @param int $limit Most rows to return.
+	 * @return array<int, array{user_id:string,course_id:string,timeline_id:string,week_number:string,kind:string,first_tried:string,retry_count:string,last_error:string|null}> Rows.
+	 */
+	public function get_failed_emails( int $limit ): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table read for one admin screen; the list must be current.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT user_id, course_id, timeline_id, week_number, kind, MIN( sent_at ) AS first_tried, MIN( retry_count ) AS retry_count, MAX( last_error ) AS last_error
+				FROM %i WHERE status = 'failed'
+				GROUP BY user_id, course_id, timeline_id, week_number, kind
+				ORDER BY first_tried DESC, MAX( id ) DESC LIMIT %d",
+				$this->table_name,
+				$limit
+			),
+			ARRAY_A
+		);
+
+		return is_array( $rows ) ? $rows : [];
 	}
 
 	/**

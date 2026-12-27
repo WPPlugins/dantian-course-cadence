@@ -144,6 +144,11 @@ final class Activation {
 		self::create_tables();
 		self::create_shared_tables();
 		$ok = self::claim_shared_tables_owner();
+		// D-35: dbDelta reports nothing, so the v2 column is checked, not assumed. A missing
+		// column marks the migration incomplete and the admin notice says so; the prompt writes
+		// name the column only for a Notice, so ordinary prompts still save meanwhile.
+		$ok = self::prompt_type_columns_exist() && $ok;
+		$ok = self::session_link_columns_exist() && $ok;
 		self::seed_hot_options();
 
 		// The version is stamped even on failure, deliberately. Withholding it would make
@@ -164,6 +169,46 @@ final class Activation {
 				[ 'db_version' => DHCC_DB_VERSION ]
 			);
 		}
+	}
+
+	/**
+	 * Whether both prompt tables carry the DB v2 `prompt_type` column (D-21, D-35).
+	 *
+	 * Each missing column is logged through stmt_ok(), so the failure has a named step.
+	 *
+	 * @return bool True when the column is on dhcc_prompts and dhcc_prompt_versions.
+	 */
+	private static function prompt_type_columns_exist(): bool {
+		global $wpdb;
+		$ok = true;
+		foreach ( [ 'dhcc_prompts', 'dhcc_prompt_versions' ] as $suffix ) {
+			$table = self::get_table_name( $suffix );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema check during the upgrade; a cached answer would defeat it.
+			$found = '' === $table ? null : $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table, 'prompt_type' ) );
+			$ok    = self::stmt_ok( null === $found ? false : $found, "{$suffix}:prompt_type" ) && $ok;
+		}
+		return $ok;
+	}
+
+	/**
+	 * Whether dhcc_prompts carries the DB v2 session-link columns (1.1.0 session-linked prompts).
+	 *
+	 * Each missing column is logged through stmt_ok(), so the failure has a named step. The prompt
+	 * writes name these columns only when a prompt is linked or unlinked, so ordinary prompts still
+	 * save on a site whose upgrade left them out.
+	 *
+	 * @return bool True when all four columns exist.
+	 */
+	private static function session_link_columns_exist(): bool {
+		global $wpdb;
+		$table = self::get_table_name( 'dhcc_prompts' );
+		$ok    = true;
+		foreach ( [ 'session_id', 'session_type', 'session_date', 'session_state' ] as $column ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- schema check during the upgrade; a cached answer would defeat it.
+			$found = '' === $table ? null : $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table, $column ) );
+			$ok    = self::stmt_ok( null === $found ? false : $found, "dhcc_prompts:{$column}" ) && $ok;
+		}
+		return $ok;
 	}
 
 	/**
@@ -266,14 +311,20 @@ final class Activation {
             week_number smallint(5) NOT NULL,
             day_offset tinyint(4) NOT NULL DEFAULT 0,
             audience varchar(16) NOT NULL DEFAULT 'student',
+            prompt_type varchar(16) NOT NULL DEFAULT 'guidance',
             subject varchar(255) NOT NULL,
             body longtext NOT NULL,
             attachments longtext NOT NULL,
             placeholders longtext NOT NULL,
             linked_lessons longtext NOT NULL,
+            session_id bigint(20) unsigned DEFAULT NULL,
+            session_type varchar(20) DEFAULT NULL,
+            session_date date DEFAULT NULL,
+            session_state varchar(16) DEFAULT NULL,
             created_at datetime NOT NULL,
             PRIMARY KEY (id),
             KEY idx_prompts_timeline_week_audience (timeline_id, week_number, audience),
+            KEY idx_prompts_session (session_id),
             KEY idx_prompts_timeline_week_day (timeline_id, week_number, day_offset)
         ) {$charset_collate};
 
@@ -323,6 +374,7 @@ final class Activation {
             linked_lessons longtext DEFAULT NULL,
             placeholders longtext DEFAULT NULL,
             audience varchar(16) DEFAULT NULL,
+            prompt_type varchar(16) DEFAULT NULL,
             day_offset tinyint(4) DEFAULT NULL,
             changed_by bigint(20) unsigned NOT NULL,
             change_source varchar(32) NOT NULL DEFAULT 'manual',
@@ -445,6 +497,7 @@ final class Activation {
 		add_filter( 'pre_schedule_event', $stand_down );
 		try {
 			CronScheduler::schedule();
+			CronScheduler::sync_session_plan_pass();
 
 			require_once DHCC_PLUGIN_DIR . '/src/php/services/EmailRetryService.php';
 			EmailRetryService::schedule();

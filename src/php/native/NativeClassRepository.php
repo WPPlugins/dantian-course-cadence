@@ -397,17 +397,34 @@ final class NativeClassRepository {
 	 * Used to detect a same-label active class before create, so the caller can
 	 * warn rather than silently produce an indistinguishable duplicate (FR-2).
 	 *
-	 * @param string $label Class label to match.
+	 * @param string $label      Class label to match.
+	 * @param int    $exclude_id Optional. A class to leave out: the one being renamed or restored.
 	 * @return array<string,mixed>|null First matching active row, or null if none found.
 	 */
-	public static function find_by_label( string $label ): ?array {
+	public static function find_by_label( string $label, int $exclude_id = 0 ): ?array {
 		global $wpdb;
 		$label = sanitize_text_field( $label );
 		if ( '' === $label ) {
 			return null;
 		}
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE LOWER(label) = LOWER(%s) AND status = %s LIMIT 1', self::table(), $label, 'active' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table; no WP post-type equivalent.
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE LOWER(label) = LOWER(%s) AND status = %s AND id <> %d LIMIT 1', self::table(), $label, 'active', $exclude_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table; no WP post-type equivalent.
 		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Whether a change could give two active classes one label: a new label, or an archived class made active.
+	 *
+	 * Resaving an active class under the label it already has is not asked about again.
+	 *
+	 * @param array<string,mixed> $existing Stored class row.
+	 * @param array<string,mixed> $change   Changed fields; an absent one keeps its stored value.
+	 * @return bool
+	 */
+	public static function would_share_label( array $existing, array $change ): bool {
+		$was_active = self::STATUS_ACTIVE === self::normalise_status( (string) $existing['status'] );
+		$is_active  = isset( $change['status'] ) ? self::STATUS_ACTIVE === self::normalise_status( (string) $change['status'] ) : $was_active;
+		$label      = (string) ( $change['label'] ?? $existing['label'] );
+		return $is_active && ( ! $was_active || $label !== (string) $existing['label'] );
 	}
 
 	/**

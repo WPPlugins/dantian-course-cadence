@@ -68,7 +68,7 @@ final class ViewModeAjaxHandler {
 		$mode = isset( $_POST['mode'] ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : '';
 
 		if ( ! in_array( $mode, [ 'single', 'multi' ], true ) ) {
-			wp_send_json_error( [ 'message' => __( 'Invalid view mode.', 'dantian-course-cadence' ) ], 400 );
+			wp_send_json_error( [ 'message' => __( 'This request could not be read. Reload the page and try again.', 'dantian-course-cadence' ) ], 400 );
 		}
 
 		update_user_option( get_current_user_id(), self::META_KEY, $mode );

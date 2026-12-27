@@ -84,6 +84,7 @@ export function openDialog(dialogEl, options = {}) {
 	let closed = false;
 	let addedTabindex = false;
 	let pointerStartedOnDialog = false;
+	let focusBeforeNativeClose = null;
 
 	const requestClose = (reason) => {
 		if (closed) {
@@ -98,6 +99,12 @@ export function openDialog(dialogEl, options = {}) {
 
 	const handleCancel = (event) => {
 		// Keep the dialog open until the caller decides; Escape never closes it natively.
+		if (!event.cancelable) {
+			// The browser is about to close it whatever we do: handleNativeClose() re-opens it
+			// and asks then. Asking now would put the caller's question under the re-opened dialog.
+			focusBeforeNativeClose = doc.activeElement;
+			return;
+		}
 		event.preventDefault();
 		requestClose('escape');
 	};
@@ -123,7 +130,15 @@ export function openDialog(dialogEl, options = {}) {
 		}
 		if (dialogEl.isConnected) {
 			dialogEl.showModal();
+			// showModal() moves focus to the first control: put it back where the user was.
+			if (
+				focusBeforeNativeClose &&
+				dialogEl.contains(focusBeforeNativeClose)
+			) {
+				focusBeforeNativeClose.focus();
+			}
 		}
+		focusBeforeNativeClose = null;
 		requestClose('escape');
 	};
 
